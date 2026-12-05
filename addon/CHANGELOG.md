@@ -1,3 +1,13 @@
+## 0.19.3
+
+<sub>2026-12-05</sub>
+
+- **Automated update** by the GitHub Action "Update add-on" ([workflow run](https://github.com/dktzde/hass-claude-code/actions/runs/47532074764))
+- Update Claude Code to 2.1.337
+- Update system packages: `apk-tools-3.0.11-r0`, `busybox-1.37.0-r32`, `busybox-binsh-1.37.0-r32`, `libapk-3.0.11-r0`, `ssl_client-1.37.0-r32`, `xz-libs-5.8.5-r0`
+- Update npm dependencies of the MCP server: `brace-expansion@5.1.2`, `cross-spawn@7.1.2`, `glob@14.0.7`, `ip-address@10.7.7`, `jose@6.2.19`, `lru-cache@11.5.4`, `minimatch@11.0.10`, `path-scurry@3.0.3`
+- Update the bundled Home Assistant docs (23 files changed)
+
 ## 0.19.2
 
 <sub>2026-11-28</sub>
