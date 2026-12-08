@@ -1,6 +1,12 @@
+## 0.19.5
+
+<sub>2026-12-08</sub>
+
+- **AppArmor profile allows the capability `setfcap`** (still in complain mode). The test phase on a real device logged `apk` setting file capabilities of a package it installed; in enforce mode this would have failed. The AppArmor test in the build now also sets a file capability with `setcap`
+
 ## 0.19.4
 
-<sub>2026-12-07</sub>
+<sub>2026-12-08</sub>
 
 - **The Supervisor now waits up to 40 seconds for the app to stop** (was 90). Two and a half weeks of measurements on a real device: a normal stop takes about 5 seconds, the slowest one caused by the app itself 24 seconds. A hanging stop, for example while Home Assistant shuts down, now ends sooner
 
