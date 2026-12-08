@@ -1,3 +1,9 @@
+## 0.19.4
+
+<sub>2026-12-07</sub>
+
+- **The Supervisor now waits up to 40 seconds for the app to stop** (was 90). Two and a half weeks of measurements on a real device: a normal stop takes about 5 seconds, the slowest one caused by the app itself 24 seconds. A hanging stop, for example while Home Assistant shuts down, now ends sooner
+
 ## 0.19.3
 
 <sub>2026-12-05</sub>
