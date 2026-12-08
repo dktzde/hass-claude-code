@@ -57,6 +57,7 @@ run 'tmux new-session -d -s t "sleep 30" && tmux list-sessions && tmux display-m
 run 'ps aux | head -5 && ping -c 1 -W 2 127.0.0.1'
 run 'mkdir -p /data/t && chown nobody /data/t && chmod 700 /data/t && touch /data/t/x && ls -la /data/t'
 run 'apk add --no-cache tree > /dev/null && tree --version'
+run 'apk add --no-cache libcap-setcap libcap-getcap > /dev/null && touch /tmp/fcap && setcap cap_net_raw+ep /tmp/fcap && getcap /tmp/fcap'
 
 echo "::group::s6-overlay start (stops early without the Supervisor)"
 container=$(docker run -d --security-opt "apparmor=$name" "$image")

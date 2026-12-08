@@ -26,7 +26,8 @@ profile claude_code flags=(attach_disconnected,mediate_deleted,complain) {
   umount,
 
   # Capabilities root needs in the container: s6-overlay, bashio, apk (option
-  # additional_packages), git, chown/chmod in the mapped folders, ping
+  # additional_packages), git, chown/chmod in the mapped folders, ping;
+  # setfcap: apk and setcap set file capabilities of installed programs
   capability chown,
   capability dac_override,
   capability dac_read_search,
@@ -36,6 +37,7 @@ profile claude_code flags=(attach_disconnected,mediate_deleted,complain) {
   capability net_bind_service,
   capability net_raw,
   capability setgid,
+  capability setfcap,
   capability setuid,
 
   # Signals: from the host (Supervisor, Docker) and within the app
