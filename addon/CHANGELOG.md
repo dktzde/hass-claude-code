@@ -1,3 +1,9 @@
+## 0.19.6
+
+<sub>2026-12-11</sub>
+
+- **MCP server: `search_entities` finds entities by area.** The area filter never matched, and every result showed `area: null`, because entity states carry no area. The area now comes from Home Assistant itself, also for entities that get it from their device. The filter takes part of an area name or id, or the exact name or alias (for example a second name of a room)
+
 ## 0.19.5
 
 <sub>2026-12-08</sub>
