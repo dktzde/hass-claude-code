@@ -22,12 +22,50 @@ async function haFetch<T>(path: string, options: RequestInit = {}): Promise<T> {
   return res.json() as Promise<T>;
 }
 
+interface HAAreaEntities {
+  id: string;
+  name: string;
+  entities: string[];
+}
+
+// Entity states carry no area. Home Assistant's template functions know them,
+// including the entities that get their area only from their device, and
+// area_id() also resolves an area name or alias. One render returns every area
+// with its entities, much less data than the entity and device registries.
+// The search term goes in as a variable, never into the template text.
+const AREAS_TEMPLATE = `{%- set ns = namespace(areas=[]) -%}
+{%- for a in areas() -%}
+{%- set ns.areas = ns.areas + [{"id": a, "name": area_name(a), "entities": area_entities(a)}] -%}
+{%- endfor -%}
+{{ {"areas": ns.areas, "lookup": area_id(lookup) if lookup else none} | tojson }}`;
+
+async function getAreaEntities(lookup: string): Promise<{ areas: HAAreaEntities[]; lookup: string | null }> {
+  const res = await fetch(`${HA_BASE_URL}/template`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${SUPERVISOR_TOKEN}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ template: AREAS_TEMPLATE, variables: { lookup } }),
+  });
+  const text = await res.text();
+  if (!res.ok) {
+    throw new Error(`HA API ${res.status} while resolving areas: ${text}`);
+  }
+  return JSON.parse(text);
+}
+
+export interface EntitySearchResult {
+  state: HAEntityState;
+  area_id: string | null;
+}
+
 export async function searchEntities(args: {
   query?: string;
   domain?: string;
   area?: string;
   limit?: number;
-}): Promise<HAEntityState[]> {
+}): Promise<EntitySearchResult[]> {
   const states = await haFetch<HAEntityState[]>('/states');
 
   let filtered = states;
@@ -44,16 +82,35 @@ export async function searchEntities(args: {
     );
   }
 
+  const entityArea = new Map<string, string>();
   if (args.area) {
+    // Filtering by area needs the areas, so a failure here is the tool's error
+    const { areas, lookup } = await getAreaEntities(args.area);
+    areas.forEach(area => area.entities.forEach(e => entityArea.set(e, area.id)));
+    // Part of the area id or name, or an exact name, id or alias (area_id())
     const a = args.area.toLowerCase();
-    filtered = filtered.filter(s => {
-      const areaId = s.attributes.area_id as string;
-      return areaId && areaId.toLowerCase().includes(a);
-    });
+    const matching = new Set(
+      areas
+        .filter(area => area.id.toLowerCase().includes(a) || area.name.toLowerCase().includes(a) || area.id === lookup)
+        .map(area => area.id),
+    );
+    filtered = filtered.filter(s => matching.has(entityArea.get(s.entity_id) ?? ''));
+  } else {
+    // Without the filter the area is only extra information: on an error it
+    // stays empty instead of failing the search
+    try {
+      const { areas } = await getAreaEntities('');
+      areas.forEach(area => area.entities.forEach(e => entityArea.set(e, area.id)));
+    } catch (err) {
+      console.error(`Warning: areas unavailable for search_entities: ${err}`);
+    }
   }
 
   const limit = args.limit || 50;
-  return filtered.slice(0, limit);
+  return filtered.slice(0, limit).map(state => ({
+    state,
+    area_id: entityArea.get(state.entity_id) ?? null,
+  }));
 }
 
 export async function getEntityState(entityId: string): Promise<HAEntityState> {
