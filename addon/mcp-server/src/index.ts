@@ -19,17 +19,17 @@ server.tool(
   {
     query: z.string().optional().describe('Search term to match against entity_id or friendly_name'),
     domain: z.string().optional().describe('Filter by domain (e.g. light, switch, sensor)'),
-    area: z.string().optional().describe('Filter by area name'),
+    area: z.string().optional().describe('Filter by area: part of its name or area_id, or its exact alias'),
     limit: z.number().optional().describe('Max results (default 50)'),
   },
   async (args) => {
     const results = await searchEntities(args);
     // Return compact summary — use get_entity_state for full attributes
-    const summary = results.map(e => ({
+    const summary = results.map(({ state: e, area_id }) => ({
       entity_id: e.entity_id,
       state: e.state,
       name: e.attributes.friendly_name || null,
-      area: e.attributes.area_id || null,
+      area: area_id,
     }));
     return {
       content: [{

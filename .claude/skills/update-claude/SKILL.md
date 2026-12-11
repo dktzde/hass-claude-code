@@ -31,8 +31,8 @@ The GitHub Action `.github/workflows/update-claude-code.yml` runs steps 1 and 3â
 Our pnpm-11 and login-persistence fixes came from this fork. Check it for new fixes worth taking.
 
 - Remote `yangxu` (add if missing: `git remote add yangxu https://github.com/YangXu1990uiuc/hass-claude-code.git`), then `git fetch yangxu`.
-- Last reviewed commit: `3735681`
-- New since then: `git log --format='%h %ad %s' --date=short 3735681..yangxu/main`, also glance at new branches in `git branch -r | grep yangxu`.
+- Last reviewed commit: `24f2bc4`
+- New since then: `git log --format='%h %ad %s' --date=short 24f2bc4..yangxu/main`, also glance at new branches in `git branch -r | grep yangxu`.
 - If there are new commits: summarize each (what it fixes, whether relevant for us) and ask the user which to cherry-pick with `git cherry-pick -x <hash>`. Do not cherry-pick without confirmation.
 - Afterwards, whether or not anything was taken, update the "Last reviewed commit" hash above to the current `yangxu/main` and include SKILL.md in the commit.
 
