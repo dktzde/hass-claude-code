@@ -2,21 +2,22 @@
 
 ## Latest update
 
-### Added (1 files)
-- ai.md
+### Added (2 files)
+- all-entity-and-system-integrations.md
+- entity-and-system-integrations.md
 
-### Modified (22 files)
+### Modified (15 files)
+- apps-and-integrations.md differ
 - authentication.md differ
-- automation/editor.md differ
-- automation/troubleshooting.md differ
-- blueprint/selectors.md differ
 - configuration/customizing-entities.md differ
-- configuration/helpers.md differ
-- configuration/remote.md differ
-- configuration/securing.md differ
-- configuration/splitting_configuration.md differ
-- configuration/troubleshooting.md differ
-- ... and 12 more
+- configuration/entities_domains.md differ
+- configuration/state_object.md differ
+- energy/battery.md differ
+- energy/electricity-grid.md differ
+- energy/faq.md differ
+- energy/individual-devices.md differ
+- energy/solar-panels.md differ
+- ... and 5 more
 
 ### Removed (1 files)
 - CHANGELOG.md
