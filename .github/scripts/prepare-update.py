@@ -1165,7 +1165,9 @@ def cmd_coderabbit(args):
         time.sleep(60)
         reviews = [r for r in gh_json(["api", f"repos/{repo}/pulls/{pr}/reviews?per_page=100"]) or []
                    if "coderabbit" in r.get("user", {}).get("login", "") and r.get("submitted_at")
-                   and parse_time(r["submitted_at"]) >= since]
+                   and parse_time(r["submitted_at"]) >= since
+                   # Replies in review threads come as reviews with an empty text
+                   and (r.get("body") or "").strip()]
         if reviews:
             review = reviews[-1]
             match = re.search(r"Actionable comments posted:\s*(\d+)|(\d+) actionable comments?",
