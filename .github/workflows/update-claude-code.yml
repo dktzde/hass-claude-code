@@ -9,7 +9,9 @@ name: Update add-on
 # released as one add-on update, pushed only after the test builds for amd64
 # (update job) and aarch64 (test-arm job) passed. As issues it reports what
 # stays manual: new commits in upstream and the YangXu1990uiuc fork, a new
-# base image, and new major versions of npm dependencies.
+# base image, and new major versions of npm dependencies. A successful run on
+# main then starts "Prepare update PR" (job prepare-update), which turns the
+# base image and npm issues into pull requests.
 
 on:
   schedule:
@@ -382,11 +384,35 @@ jobs:
           retitle_issue "$title" "Neue Hauptversionen von npm-Paketen"
           sync_issue "$title" "$body" "No new major versions left."
 
+  prepare-update:
+    # Starts "Prepare update PR" after a successful run on main, however this
+    # run was started (schedule, by hand, or by release.yml after a merged
+    # prepared PR). A workflow_run trigger in prepare-update.yml would miss
+    # the runs that release.yml dispatches with GITHUB_TOKEN: GitHub starts
+    # no workflow_run for them. A dispatch with GITHUB_TOKEN does start a run.
+    needs: [update, test-arm, release, report]
+    if: >-
+      !cancelled() && github.ref == 'refs/heads/main' &&
+      needs.update.result == 'success' && needs.test-arm.result == 'success' &&
+      (needs.release.result == 'success' || needs.release.result == 'skipped') &&
+      needs.report.result == 'success'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    env:
+      GH_REPO: ${{ github.repository }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Start "Prepare update PR" on main
+        run: |
+          gh workflow run prepare-update.yml --ref main
+          echo "Started \"Prepare update PR\" on main." >> "$GITHUB_STEP_SUMMARY"
+
   failure-issue:
     # One open issue while runs fail: opened on the first failure, commented on
     # each further failure (so it notifies again), closed by the next good run.
     # Only for main: a test run on a branch shows its result in the run itself.
-    needs: [update, test-arm, release, report]
+    needs: [update, test-arm, release, report, prepare-update]
     if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
     env:
@@ -399,6 +425,7 @@ jobs:
           TEST_ARM: ${{ needs.test-arm.result }}
           RELEASE: ${{ needs.release.result }}
           REPORT: ${{ needs.report.result }}
+          PREPARE: ${{ needs.prepare-update.result }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           title="Update add-on failed"
@@ -419,6 +446,9 @@ jobs:
           fi
           if [ "$REPORT" = failure ]; then
             add "- **report** (issues about forks, base image, npm): at least one issue was not updated."
+          fi
+          if [ "$PREPARE" = failure ]; then
+            add "- **prepare-update** (start of \"Prepare update PR\"): no pull request was prepared for the base image and npm issues; start it by hand."
           fi
           if [ -z "$failed" ]; then
             if [ -n "$number" ]; then

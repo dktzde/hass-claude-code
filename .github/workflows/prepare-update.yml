@@ -8,18 +8,15 @@ name: Prepare update PR
 # maintainer reviews the PR and merges it by hand. See MAINTENANCE.md,
 # "Prepared update PRs".
 #
-# Runs after each successful "Update add-on" on main, so a PR follows a new
-# issue right away and is prepared again once main moved and it conflicts,
-# and by hand (Run workflow, optionally for one issue). A pull request that
-# changes this workflow or its scripts gets a test run, as does a manual run
+# Started by each successful "Update add-on" on main (its job
+# prepare-update), so a PR follows a new issue right away and is prepared
+# again once main moved and it conflicts, and by hand (Run workflow,
+# optionally for one issue). A pull request that changes this workflow or
+# its scripts gets a test run, as does a manual run
 # on another branch: it plans, builds, tests and shows the PR text in the
 # step summary, but pushes nothing and changes no PR or issue.
 
 on:
-  workflow_run:
-    workflows: ["Update add-on"]
-    types: [completed]
-    branches: [main]
   workflow_dispatch:
     inputs:
       issue:
@@ -47,7 +44,6 @@ permissions:
 
 jobs:
   select:
-    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     permissions:
       contents: read
