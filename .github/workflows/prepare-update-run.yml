@@ -241,11 +241,22 @@ jobs:
               git push -q origin --delete "$branch" || true
             fi
           done
+          # A branch left over without an open PR (an earlier run could not open
+          # one, or "force" prepares a closed one again) is ours to replace
+          if git ls-remote --exit-code --heads origin "$branch" > /dev/null; then
+            git push -q origin --delete "$branch"
+          fi
           git push -q origin "HEAD:refs/heads/$branch"
           draft=()
           if [ "$FAILED" = true ]; then draft=(--draft); fi
-          url=$(gh pr create --base main --head "$branch" --title "$title" \
-            --body-file "$RUNNER_TEMP/prepare/body.md" --label prepared-update "${draft[@]}")
+          if ! url=$(gh pr create --base main --head "$branch" --title "$title" \
+                --body-file "$RUNNER_TEMP/prepare/body.md" --label prepared-update "${draft[@]}" 2> "$RUNNER_TEMP/pr-error"); then
+            cat "$RUNNER_TEMP/pr-error"
+            if grep -qi "not permitted to create" "$RUNNER_TEMP/pr-error"; then
+              echo "::error::GitHub Actions may not open pull requests in this repository. Turn on Settings → Actions → General → Workflow permissions → \"Allow GitHub Actions to create and approve pull requests\", then run this workflow again. The branch $branch is pushed: $GITHUB_SERVER_URL/$GH_REPO/compare/main...$branch"
+            fi
+            exit 1
+          fi
           number=${url##*/}
           echo "number=$number" >> "$GITHUB_OUTPUT"
           for old in $superseded; do
