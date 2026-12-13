@@ -1030,9 +1030,12 @@ def cmd_report(args):
     lines += ["", "The end-to-end test runs every MCP tool against a mock Home Assistant (REST, template and "
               "websocket API, wrong token), and starts the app like the Supervisor does: s6-overlay, ttyd with the "
               "browser scripts, a terminal connection with tmux and Claude Code, the files `init-claude` writes, "
-              "and `docker stop`. GitHub starts no workflows for a pull request that a workflow opens, so "
-              "\"Test build\" does not run here; this run built and tested the same and more (status \"Prepare "
-              "update PR\" of the commit). After a push to this branch, \"Test build\" runs as usual.",
+              "and `docker stop`. " + (
+                  "\"Test build\" runs on this PR as on any other, in addition to this run."
+                  if os.environ.get("PR_AS_USER") == "true" else
+                  "GitHub starts no workflows for a pull request that a workflow opens, so \"Test build\" does not "
+                  "run here; this run built and tested the same and more (status \"Prepare update PR\" of the "
+                  "commit). After a push to this branch, \"Test build\" runs as usual."),
               "", "## Compared with main", "",
               "Both images were built in the same run and checked to contain the same docs, so any difference "
               "comes from the update.",
@@ -1113,27 +1116,53 @@ def iso(moment):
 
 
 def last_coderabbit_use(repo, pr):
-    """The latest pull request of the owner (any repository) or request to
-    CodeRabbit on one, apart from this PR. CodeRabbit reviews about one PR an
-    hour for free, so requests keep 70 minutes apart."""
+    """The latest pull request of the owner (any public repository) or request
+    to CodeRabbit on one, apart from this PR. CodeRabbit reviews about one PR
+    an hour for free, so requests keep 70 minutes apart. Uses the REST lists,
+    not the search API, which refuses owner-wide searches with GITHUB_TOKEN."""
     owner = repo.split("/")[0]
     since = datetime.now(timezone.utc) - CODERABBIT_SLOT
     latest = None
-    items = gh_json(["api", "-X", "GET", "search/issues", "-f", f"q=owner:{owner} is:pr updated:>={iso(since)}",
-                     "-f", "per_page=50"]) or {}
-    for item in items.get("items", []):
-        if item.get("repository_url", "").endswith(f"/{repo}") and item.get("number") == pr:
+    try:
+        repos = [r["full_name"] for r in gh_json(["api", f"users/{owner}/repos?type=owner&per_page=100"]) or []
+                 if not r.get("archived")]
+    except SystemExit as err:
+        print(f"::warning::Could not list the repositories of {owner}, looking at {repo} only: {err}")
+        repos = [repo]
+    for name in repos:
+        try:
+            # Newest updates first; page on until one is older than the window
+            pulls = []
+            for page in range(1, 11):
+                batch = gh_json(["api", f"repos/{name}/pulls?state=all&sort=updated&direction=desc&per_page=100"
+                                        f"&page={page}"]) or []
+                pulls += batch
+                if len(batch) < 100 or parse_time(batch[-1]["updated_at"]) < since:
+                    break
+        except SystemExit as err:
+            print(f"::warning::Could not list the pull requests of {name}: {err}")
             continue
-        created = parse_time(item["created_at"])
-        if created >= since:
-            latest = max(latest or created, created)
-        other_repo = item.get("repository_url", "").split("/repos/", 1)[-1]
-        comments = gh_json(["api", f"repos/{other_repo}/issues/{item['number']}/comments?since={iso(since)}"
-                                   "&per_page=100"]) or []
-        for comment in comments:
-            if (comment.get("body") or "").strip().startswith("@coderabbitai"):
-                asked = parse_time(comment["created_at"])
-                latest = max(latest or asked, asked)
+        for item in pulls:
+            if parse_time(item["updated_at"]) < since:
+                break
+            created = parse_time(item["created_at"])
+            # This PR's own creation does not count, its earlier requests do
+            if created >= since and not (name == repo and item.get("number") == pr):
+                latest = max(latest or created, created)
+            try:
+                comments = []
+                for page in range(1, 11):
+                    batch = gh_json(["api", f"repos/{name}/issues/{item['number']}/comments?since={iso(since)}"
+                                            f"&per_page=100&page={page}"]) or []
+                    comments += batch
+                    if len(batch) < 100:
+                        break
+            except SystemExit:
+                continue
+            for comment in comments:
+                if (comment.get("body") or "").strip().startswith("@coderabbitai"):
+                    asked = parse_time(comment["created_at"])
+                    latest = max(latest or asked, asked)
     return latest
 
 
