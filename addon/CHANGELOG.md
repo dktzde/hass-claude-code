@@ -1,3 +1,10 @@
+## 0.20.0
+
+<sub>2026-12-13</sub>
+
+- **Automated update** by the GitHub Action "Prepare update PR" ([workflow run](https://github.com/dktzde/hass-claude-code/actions/runs/49065637928)), merged after review
+- Update the npm package `glob` of the MCP server to version 15 (was 14)
+
 ## 0.19.7
 
 <sub>2026-12-12</sub>
