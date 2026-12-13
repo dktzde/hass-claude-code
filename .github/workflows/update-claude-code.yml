@@ -384,58 +384,6 @@ jobs:
           retitle_issue "$title" "Neue Hauptversionen von npm-Paketen"
           sync_issue "$title" "$body" "No new major versions left."
 
-  failure-issue:
-    # One open issue while runs fail: opened on the first failure, commented on
-    # each further failure (so it notifies again), closed by the next good run.
-    # Only for main: a test run on a branch shows its result in the run itself.
-    needs: [update, test-arm, release, report]
-    if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
-    runs-on: ubuntu-latest
-    env:
-      GH_REPO: ${{ github.repository }}
-      GH_TOKEN: ${{ github.token }}
-    steps:
-      - name: Open, update or close the failure issue
-        env:
-          UPDATE: ${{ needs.update.result }}
-          TEST_ARM: ${{ needs.test-arm.result }}
-          RELEASE: ${{ needs.release.result }}
-          REPORT: ${{ needs.report.result }}
-          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-        run: |
-          title="Update add-on failed"
-          # Also finds an open issue with the German title used until 2026-10-09
-          number=$(gh issue list --state open --limit 100 --json number,title \
-            --jq ".[] | select(.title == \"$title\" or .title == \"Update add-on fehlgeschlagen\") | .number" | head -1)
-          if [ -n "$number" ]; then gh issue edit "$number" --title "$title"; fi
-          failed=""
-          add() { failed="${failed:+$failed$'\n'}$1"; }
-          if [ "$UPDATE" = failure ]; then
-            add "- **update** (Claude Code, packages, docs, amd64 test build): nothing was released, Home Assistant offers no update."
-          fi
-          if [ "$TEST_ARM" = failure ]; then
-            add "- **test-arm** (aarch64 test build): the add-on does not build or does not pass the checks on aarch64; nothing was released."
-          fi
-          if [ "$RELEASE" = failure ]; then
-            add "- **release** (push to main): nothing was released, Home Assistant offers no update."
-          fi
-          if [ "$REPORT" = failure ]; then
-            add "- **report** (issues about forks, base image, npm): at least one issue was not updated."
-          fi
-          if [ -z "$failed" ]; then
-            if [ -n "$number" ]; then
-              gh issue close "$number" --comment "The run on $(date -u +%F) succeeded again: $RUN_URL"
-            fi
-            exit 0
-          fi
-          body=$(printf 'The run on %s failed: [view log](%s)\n\nFailed:\n%s\n\nThe add-on on your device is not affected. This issue closes itself after the next successful run.' \
-            "$(date -u +%F)" "$RUN_URL" "$failed")
-          if [ -n "$number" ]; then
-            gh issue comment "$number" --body "$body"
-          else
-            gh issue create --title "$title" --body "$body"
-          fi
-
   prepare-update:
     # Starts "Prepare update PR" after a successful run on main, however this
     # run was started (schedule, by hand, or by release.yml after a merged
@@ -459,3 +407,59 @@ jobs:
         run: |
           gh workflow run prepare-update.yml --ref main
           echo "Started \"Prepare update PR\" on main." >> "$GITHUB_STEP_SUMMARY"
+
+  failure-issue:
+    # One open issue while runs fail: opened on the first failure, commented on
+    # each further failure (so it notifies again), closed by the next good run.
+    # Only for main: a test run on a branch shows its result in the run itself.
+    needs: [update, test-arm, release, report, prepare-update]
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    env:
+      GH_REPO: ${{ github.repository }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Open, update or close the failure issue
+        env:
+          UPDATE: ${{ needs.update.result }}
+          TEST_ARM: ${{ needs.test-arm.result }}
+          RELEASE: ${{ needs.release.result }}
+          REPORT: ${{ needs.report.result }}
+          PREPARE: ${{ needs.prepare-update.result }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          title="Update add-on failed"
+          # Also finds an open issue with the German title used until 2026-10-09
+          number=$(gh issue list --state open --limit 100 --json number,title \
+            --jq ".[] | select(.title == \"$title\" or .title == \"Update add-on fehlgeschlagen\") | .number" | head -1)
+          if [ -n "$number" ]; then gh issue edit "$number" --title "$title"; fi
+          failed=""
+          add() { failed="${failed:+$failed$'\n'}$1"; }
+          if [ "$UPDATE" = failure ]; then
+            add "- **update** (Claude Code, packages, docs, amd64 test build): nothing was released, Home Assistant offers no update."
+          fi
+          if [ "$TEST_ARM" = failure ]; then
+            add "- **test-arm** (aarch64 test build): the add-on does not build or does not pass the checks on aarch64; nothing was released."
+          fi
+          if [ "$RELEASE" = failure ]; then
+            add "- **release** (push to main): nothing was released, Home Assistant offers no update."
+          fi
+          if [ "$REPORT" = failure ]; then
+            add "- **report** (issues about forks, base image, npm): at least one issue was not updated."
+          fi
+          if [ "$PREPARE" = failure ]; then
+            add "- **prepare-update** (start of \"Prepare update PR\"): no pull request was prepared for the base image and npm issues; start it by hand."
+          fi
+          if [ -z "$failed" ]; then
+            if [ -n "$number" ]; then
+              gh issue close "$number" --comment "The run on $(date -u +%F) succeeded again: $RUN_URL"
+            fi
+            exit 0
+          fi
+          body=$(printf 'The run on %s failed: [view log](%s)\n\nFailed:\n%s\n\nThe add-on on your device is not affected. This issue closes itself after the next successful run.' \
+            "$(date -u +%F)" "$RUN_URL" "$failed")
+          if [ -n "$number" ]; then
+            gh issue comment "$number" --body "$body"
+          else
+            gh issue create --title "$title" --body "$body"
+          fi
