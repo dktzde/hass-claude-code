@@ -1113,27 +1113,42 @@ def iso(moment):
 
 
 def last_coderabbit_use(repo, pr):
-    """The latest pull request of the owner (any repository) or request to
-    CodeRabbit on one, apart from this PR. CodeRabbit reviews about one PR an
-    hour for free, so requests keep 70 minutes apart."""
+    """The latest pull request of the owner (any public repository) or request
+    to CodeRabbit on one, apart from this PR. CodeRabbit reviews about one PR
+    an hour for free, so requests keep 70 minutes apart. Uses the REST lists,
+    not the search API, which refuses owner-wide searches with GITHUB_TOKEN."""
     owner = repo.split("/")[0]
     since = datetime.now(timezone.utc) - CODERABBIT_SLOT
     latest = None
-    items = gh_json(["api", "-X", "GET", "search/issues", "-f", f"q=owner:{owner} is:pr updated:>={iso(since)}",
-                     "-f", "per_page=50"]) or {}
-    for item in items.get("items", []):
-        if item.get("repository_url", "").endswith(f"/{repo}") and item.get("number") == pr:
+    try:
+        repos = [r["full_name"] for r in gh_json(["api", f"users/{owner}/repos?type=owner&per_page=100"]) or []
+                 if not r.get("archived")]
+    except SystemExit as err:
+        print(f"::warning::Could not list the repositories of {owner}, looking at {repo} only: {err}")
+        repos = [repo]
+    for name in repos:
+        try:
+            pulls = gh_json(["api", f"repos/{name}/pulls?state=all&sort=updated&direction=desc&per_page=30"]) or []
+        except SystemExit as err:
+            print(f"::warning::Could not list the pull requests of {name}: {err}")
             continue
-        created = parse_time(item["created_at"])
-        if created >= since:
-            latest = max(latest or created, created)
-        other_repo = item.get("repository_url", "").split("/repos/", 1)[-1]
-        comments = gh_json(["api", f"repos/{other_repo}/issues/{item['number']}/comments?since={iso(since)}"
-                                   "&per_page=100"]) or []
-        for comment in comments:
-            if (comment.get("body") or "").strip().startswith("@coderabbitai"):
-                asked = parse_time(comment["created_at"])
-                latest = max(latest or asked, asked)
+        for item in pulls:
+            if parse_time(item["updated_at"]) < since:
+                break
+            if name == repo and item.get("number") == pr:
+                continue
+            created = parse_time(item["created_at"])
+            if created >= since:
+                latest = max(latest or created, created)
+            try:
+                comments = gh_json(["api", f"repos/{name}/issues/{item['number']}/comments?since={iso(since)}"
+                                           "&per_page=100"]) or []
+            except SystemExit:
+                continue
+            for comment in comments:
+                if (comment.get("body") or "").strip().startswith("@coderabbitai"):
+                    asked = parse_time(comment["created_at"])
+                    latest = max(latest or asked, asked)
     return latest
 
 
