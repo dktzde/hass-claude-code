@@ -86,6 +86,11 @@ jobs:
       fail-fast: false
       matrix:
         issue: ${{ fromJSON(needs.select.outputs.issues) }}
+    # Runs for the same issue wait for each other, so one cannot replace the
+    # branch of a PR that the other just opened (test runs per branch)
+    concurrency:
+      group: prepare-update-${{ matrix.issue }}-${{ needs.select.outputs.dry_run == 'true' && github.ref || 'main' }}
+      cancel-in-progress: false
     permissions:
       contents: write
       issues: write

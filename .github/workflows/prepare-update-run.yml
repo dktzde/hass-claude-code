@@ -128,11 +128,12 @@ jobs:
         continue-on-error: true
         run: docker buildx build addon --pull --platform "$PLATFORM" --load --progress plain -t after:local 2>&1 | tee "$RESULTS/after-build.log"
 
+      # Includes the end-to-end test, which also records what the update does
       - name: Check the image of the update
         id: check
         if: steps.build_after.outcome == 'success'
         continue-on-error: true
-        run: bash .github/scripts/check-image.sh after:local
+        run: bash .github/scripts/check-image.sh after:local "$RESULTS/after"
 
       - name: Test the AppArmor profile with the update
         id: apparmor
@@ -143,10 +144,6 @@ jobs:
       - name: Record what main does
         if: steps.build_before.outcome == 'success'
         run: python3 -I .github/scripts/addon-test.py before:local --facts "$RESULTS/before" --no-fail
-
-      - name: Record what the update does
-        if: steps.build_after.outcome == 'success'
-        run: python3 -I .github/scripts/addon-test.py after:local --facts "$RESULTS/after" --no-fail
 
       - name: Record the outcome of the steps
         if: ${{ !cancelled() }}
@@ -225,7 +222,8 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git am -q "$RUNNER_TEMP/prepare/update.patch"
           # Another run may have opened it in the meantime
-          open=$(gh pr list --state open --head "$branch" --json number --jq '.[0].number // empty')
+          open=$(gh pr list --state open --head "$branch" --json number,isCrossRepository \
+            --jq '[.[] | select(.isCrossRepository | not)][0].number // empty')
           superseded=$(jq -r '.supersede[]' "$plan")
           if [ -n "$open" ] && ! grep -qx "$open" <<< "$superseded"; then
             echo "#$open is open for $branch already; nothing to do." >> "$GITHUB_STEP_SUMMARY"
@@ -293,6 +291,18 @@ jobs:
 
       - name: Ask CodeRabbit for a review and wait for it
         run: python3 -I .github/scripts/prepare-update.py coderabbit "$PR"
+
+  test-run-result:
+    # A test run opens no PR, so a failed test would only show in the step
+    # summary; this job fails the run instead
+    needs: pull-request
+    if: ${{ inputs.dry_run && needs.pull-request.result == 'success' && needs.pull-request.outputs.draft == 'true' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Fail the test run
+        run: |
+          echo "::error::A build or test of the update failed; the step summary of the job pull-request has the details."
+          exit 1
 
   failure:
     # A run on main that could not prepare a PR says so in the issue

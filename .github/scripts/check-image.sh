@@ -7,9 +7,12 @@
 # ttyd, tmux, Claude Code, docker stop). Used by the weekly "Update add-on" for
 # amd64 and aarch64, by "Test build" for pull requests and by "Prepare update
 # PR". The image must match the runner's architecture (no emulation).
-# Usage: check-image.sh <image>
+# Usage: check-image.sh <image> [facts directory]
+# With a facts directory, addon-test.py also writes what it saw there
+# ("Prepare update PR" compares it with the image of main).
 set -euo pipefail
 image=$1
+facts=${2:-}
 script_dir=$(dirname "$0")
 
 echo "Architecture: $(docker run --rm --entrypoint uname "$image" -m)"
@@ -32,4 +35,8 @@ docker run --rm --entrypoint sh "$image" -c 'cd /usr/share/ttyd-addon && grep -q
 
 bash "$script_dir/mcp-smoke-test.sh" "$image"
 
-python3 -I "$script_dir/addon-test.py" "$image"
+if [ -n "$facts" ]; then
+  python3 -I "$script_dir/addon-test.py" "$image" --facts "$facts"
+else
+  python3 -I "$script_dir/addon-test.py" "$image"
+fi
