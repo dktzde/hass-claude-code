@@ -50,10 +50,12 @@ jobs:
     if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     permissions:
-      issues: read
+      contents: read
+      issues: write
     outputs:
       issues: ${{ steps.list.outputs.issues }}
       dry_run: ${{ steps.list.outputs.dry_run }}
+      use_token: ${{ steps.token.outputs.use_token }}
     env:
       GH_REPO: ${{ github.repository }}
       GH_TOKEN: ${{ github.token }}
@@ -85,6 +87,19 @@ jobs:
           { echo "issues=$issues"; echo "dry_run=$dry_run"; } >> "$GITHUB_OUTPUT"
           echo "Issues: $issues; test run: $dry_run" >> "$GITHUB_STEP_SUMMARY"
 
+      - uses: actions/checkout@v7
+
+      # Optional secret PREPARED_PR_TOKEN (MAINTENANCE.md, "Token for prepared
+      # PRs"): with it, pull requests are opened as the maintainer, so
+      # CodeRabbit and "Test build" treat them like any other. Checked on
+      # every run: an issue opens 30 days before it expires, and a token that
+      # no longer works falls back to github-actions[bot].
+      - name: Check the token for pull requests
+        id: token
+        env:
+          PR_TOKEN: ${{ secrets.PREPARED_PR_TOKEN }}
+        run: bash .github/scripts/pr-token-check.sh
+
   prepare:
     name: Issue ${{ matrix.issue }}
     needs: select
@@ -104,14 +119,17 @@ jobs:
       pull-requests: write
       statuses: write
     uses: ./.github/workflows/prepare-update-run.yml
+    secrets: inherit
     with:
       issue: ${{ matrix.issue }}
       dry_run: ${{ needs.select.outputs.dry_run == 'true' }}
       force: ${{ inputs.force == true }}
+      use_token: ${{ needs.select.outputs.use_token == 'true' }}
 
   coderabbit:
     # By hand: ask CodeRabbit again for an open prepared PR, like the job
     # coderabbit of prepare-update-run.yml does after opening it
+    needs: select
     if: github.event_name == 'workflow_dispatch' && inputs.coderabbit_pr != '' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     concurrency:
@@ -124,7 +142,7 @@ jobs:
       pull-requests: write
     env:
       GH_REPO: ${{ github.repository }}
-      GH_TOKEN: ${{ github.token }}
+      GH_TOKEN: ${{ needs.select.outputs.use_token == 'true' && secrets.PREPARED_PR_TOKEN || github.token }}
       PR: ${{ inputs.coderabbit_pr }}
     steps:
       - uses: actions/checkout@v7

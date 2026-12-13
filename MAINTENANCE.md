@@ -44,10 +44,25 @@ Rules it follows:
 - Runs for the same issue wait for each other (concurrency group per issue), so one cannot replace the branch of a PR the other just opened.
 - A PR closed without merging is not prepared again for the same version, unless the run is started by hand with "force".
 - After the merge, `release.yml` publishes the release and then starts "Update add-on" on main once (job `update-after-prepared-pr`): it refreshes the package list and closes the issue when nothing is left. Then update in Home Assistant and check on the device (step 6 above).
-- "Test build" does not run for these PRs: GitHub starts no workflow for a pull request that a workflow opened. The PR's own run builds and tests the same and more; the commit status links to it. After a push to the branch (for example a fix), "Test build" runs as usual.
+- Without the token below, the PR is opened by `github-actions[bot]`, and "Test build" does not run for it: GitHub starts no workflow for a pull request that a workflow opened. The PR's own run builds and tests the same and more; the commit status links to it. After a push to the branch (for example a fix), "Test build" runs as usual.
 - The changelog date is the day the PR was prepared. A PR that waits over a weekly run gets conflicts and is prepared again with the new date.
 - The repository setting "Allow GitHub Actions to create and approve pull requests" (Settings → Actions → General) must stay on, or `gh pr create` fails. Nothing requires reviews on `main`, so this lets the workflow open pull requests and nothing more.
 - If a real run cannot prepare a PR (for example the npm registry is down), it comments on the issue with a link to the log.
+
+### Token for prepared PRs
+
+Optional, but recommended: with the repository secret `PREPARED_PR_TOKEN`, a fine-grained personal access token of the maintainer, the workflow pushes the branch, opens the PR and asks CodeRabbit as the maintainer. CodeRabbit then reviews it like any other PR (it may skip pull requests of bots), and "Test build" runs on it. Commits stay by `github-actions[bot]`. Without the secret, or when it does not work, everything runs with `GITHUB_TOKEN` as before.
+
+Create it:
+
+1. GitHub → your profile picture → Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token.
+2. Name `hass-claude-code prepared PRs`, resource owner your account, expiration one year (the longest the form offers).
+3. Repository access: Only select repositories → this repository.
+4. Repository permissions: Contents read and write (push the branch), Pull requests read and write (open, edit, comment, close), Issues read and write (labels), Commit statuses read and write (the status "Prepare update PR"). Metadata read-only is added on its own. Nothing else, no Workflows permission: the prepared branches never change `.github/workflows/`.
+5. Generate it and copy it once; then this repository → Settings → Secrets and variables → Actions → New repository secret, name `PREPARED_PR_TOKEN`, value the token.
+6. Actions → Prepare update PR → Run workflow (without inputs): the summary of the job `select` says "PREPARED_PR_TOKEN works, expires on …".
+
+Expiry: every run of the workflow (at least weekly, after "Update add-on") reads the expiry date GitHub sends with each request of the token (`.github/scripts/pr-token-check.sh`). From 30 days before it, the issue "Token PREPARED_PR_TOKEN expires soon or does not work" is open; a token that no longer works keeps it open too, and the workflow falls back to `GITHUB_TOKEN`. The issue closes on its own once a new token is saved. GitHub also sends an email a few days before a personal access token expires. To renew, use "Regenerate token" on the token page (same settings) and replace the secret.
 
 ### End-to-end test (`addon-test.py`)
 

@@ -1030,9 +1030,12 @@ def cmd_report(args):
     lines += ["", "The end-to-end test runs every MCP tool against a mock Home Assistant (REST, template and "
               "websocket API, wrong token), and starts the app like the Supervisor does: s6-overlay, ttyd with the "
               "browser scripts, a terminal connection with tmux and Claude Code, the files `init-claude` writes, "
-              "and `docker stop`. GitHub starts no workflows for a pull request that a workflow opens, so "
-              "\"Test build\" does not run here; this run built and tested the same and more (status \"Prepare "
-              "update PR\" of the commit). After a push to this branch, \"Test build\" runs as usual.",
+              "and `docker stop`. " + (
+                  "\"Test build\" runs on this PR as on any other, in addition to this run."
+                  if os.environ.get("PR_AS_USER") == "true" else
+                  "GitHub starts no workflows for a pull request that a workflow opens, so \"Test build\" does not "
+                  "run here; this run built and tested the same and more (status \"Prepare update PR\" of the "
+                  "commit). After a push to this branch, \"Test build\" runs as usual."),
               "", "## Compared with main", "",
               "Both images were built in the same run and checked to contain the same docs, so any difference "
               "comes from the update.",

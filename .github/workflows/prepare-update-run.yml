@@ -32,6 +32,11 @@ on:
       force:
         type: boolean
         default: false
+      # Open the PR and ask CodeRabbit with the secret PREPARED_PR_TOKEN
+      # (the maintainer's token) instead of GITHUB_TOKEN
+      use_token:
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -188,13 +193,16 @@ jobs:
       draft: ${{ steps.report.outputs.failed }}
     env:
       GH_REPO: ${{ github.repository }}
-      GH_TOKEN: ${{ github.token }}
+      GH_TOKEN: ${{ inputs.use_token && secrets.PREPARED_PR_TOKEN || github.token }}
+      PR_AS_USER: ${{ inputs.use_token }}
       DRY_RUN: ${{ inputs.dry_run }}
       RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
     steps:
       - uses: actions/checkout@v7
         with:
           ref: ${{ needs.plan.outputs.base_sha }}
+          # The push with the maintainer's token starts "Test build" for the PR
+          token: ${{ inputs.use_token && secrets.PREPARED_PR_TOKEN || github.token }}
 
       - name: Download the plan and the commits
         uses: actions/download-artifact@v8
@@ -291,7 +299,7 @@ jobs:
       pull-requests: write
     env:
       GH_REPO: ${{ github.repository }}
-      GH_TOKEN: ${{ github.token }}
+      GH_TOKEN: ${{ inputs.use_token && secrets.PREPARED_PR_TOKEN || github.token }}
       PR: ${{ needs.pull-request.outputs.number }}
     steps:
       - uses: actions/checkout@v7
