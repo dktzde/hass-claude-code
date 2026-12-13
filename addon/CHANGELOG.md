@@ -1,3 +1,10 @@
+## 0.20.1
+
+<sub>2026-12-13</sub>
+
+- **Automated update** by the GitHub Action "Update add-on" ([workflow run](https://github.com/dktzde/hass-claude-code/actions/runs/49097373711))
+- Update the bundled Home Assistant docs (2 files changed)
+
 ## 0.20.0
 
 <sub>2026-12-13</sub>
