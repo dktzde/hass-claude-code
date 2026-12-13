@@ -2,9 +2,11 @@
 # Checks a test-built add-on image: the pinned Claude Code version is the one
 # installed, Python with its modules and the extra command line tools run,
 # ttyd's saved page has what the browser scripts need, and the MCP server
-# answers (mcp-smoke-test.sh). Used by the weekly "Update add-on" for amd64
-# and aarch64 and by "Test build" for pull requests. The image must match the
-# runner's architecture (no emulation).
+# answers (mcp-smoke-test.sh). Then addon-test.py runs every MCP tool against
+# a mock Home Assistant and starts the add-on like the Supervisor does (s6,
+# ttyd, tmux, Claude Code, docker stop). Used by the weekly "Update add-on" for
+# amd64 and aarch64, by "Test build" for pull requests and by "Prepare update
+# PR". The image must match the runner's architecture (no emulation).
 # Usage: check-image.sh <image>
 set -euo pipefail
 image=$1
@@ -29,3 +31,5 @@ docker run --rm --entrypoint sh "$image" -c 'command -v mosquitto_pub && command
 docker run --rm --entrypoint sh "$image" -c 'cd /usr/share/ttyd-addon && grep -q "window.term=" ttyd-index.html && grep -q "</head>" ttyd-index.html && grep -q "</body>" ttyd-index.html && grep -qF "[\"tty\"]" ttyd-index.html && grep -qF "\"/token\"" ttyd-index.html && test -s reconnect.js && ls'
 
 bash "$script_dir/mcp-smoke-test.sh" "$image"
+
+python3 -I "$script_dir/addon-test.py" "$image"
