@@ -39,6 +39,7 @@ SUPERSEDED = "superseded"
 MCP = Path("addon/mcp-server")
 REGISTRY = os.environ.get("NPM_REGISTRY", "https://registry.npmjs.org")
 CODERABBIT_SLOT = timedelta(minutes=70)
+BUDGET_MINUTES = 285  # the coderabbit job may run 300 minutes
 BODY_LIMIT = 60000
 CR_START = "<!-- coderabbit -->"
 CR_END = "<!-- /coderabbit -->"
@@ -117,6 +118,12 @@ def caret_range(version):
     """The range that follows a version within its major line, as npm writes it."""
     major, minor, _ = version_tuple(version)
     return f"^{major}.0.0" if major > 0 else f"^0.{minor}.0"
+
+
+def line_key(version):
+    """Comparable release line: (major,) or (0, minor) for 0.x."""
+    major, minor, _ = version_tuple(version)
+    return (major,) if major > 0 else (0, minor)
 
 
 def line_of(version):
@@ -208,7 +215,8 @@ def lockfile_versions(text):
 def repo_url(doc):
     url = (doc.get("repository") or {}).get("url", "") if isinstance(doc.get("repository"), dict) \
         else str(doc.get("repository") or "")
-    match = re.search(r"github\.com[/:]([^/]+)/([^/#.]+)", url)
+    # Repository names may contain dots (owner/tool.js); only a final .git goes
+    match = re.search(r"github\.com[/:]([^/]+)/([^/#?]+?)(?:\.git)?(?:[/#?].*)?$", url)
     return f"https://github.com/{match.group(1)}/{match.group(2)}" if match else None
 
 
@@ -265,7 +273,15 @@ def plan_npm(body, plan):
             target = line[-1]
         else:
             target = doc.get("dist-tags", {}).get("latest")
-            if not version_tuple(target):
+            if not re.fullmatch(r"\d+\.\d+\.\d+", str(target)):
+                # A prerelease on "latest": the newest stable release instead
+                target = stable[-1] if stable else None
+            if not target:
+                continue
+            current = lockfile_version(name) or deps[name].lstrip("^~=v")
+            if version_tuple(current) and line_key(target) <= line_key(current):
+                plan["notes"].append(f"`{name}`: the newest stable release {target} is no newer major version "
+                                     f"than the installed {current}.")
                 continue
         target_range = caret_range(target)
         if deps[name] == target_range:
@@ -356,6 +372,24 @@ def mergeable(number):
     return state
 
 
+MARKER = re.compile(r"<!-- prepared-update (\{.*?\}) -->")
+
+
+def marker_of(plan):
+    """What a prepared PR updates, kept as a comment in its text."""
+    if plan["kind"] == "base":
+        return {"kind": "base", "packages": {"base image": plan["updates"][0]["version_to"]}}
+    return {"kind": "npm", "packages": {u["name"]: u["version_to"] for u in plan["updates"]}}
+
+
+def read_marker(body):
+    match = MARKER.search(body)
+    try:
+        return json.loads(match.group(1)) if match else None
+    except ValueError:
+        return None
+
+
 def cmd_plan(args):
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
@@ -380,27 +414,41 @@ def cmd_plan(args):
     if plan["updates"]:
         plan["title"] += f" ({plan['version_to']})"
         plan["action"] = "prepare"
-        prefix = "auto/npm-" if plan["kind"] == "npm" else "auto/base-image-"
-        for pr in pull_requests(head=plan["branch"]):
-            labels = {label["name"] for label in pr.get("labels", [])}
-            if pr["state"] == "OPEN":
-                state = mergeable(pr["number"])
-                if state == "CONFLICTING":
-                    plan["supersede"].append(pr["number"])
-                    plan["notes"].append(f"#{pr['number']} has conflicts with main, so it is prepared again.")
-                else:
-                    plan.update(action="skip", reason=f"#{pr['number']} is open for this update ({state.lower()}).")
-            elif pr["state"] == "MERGED":
-                plan.update(action="skip", reason=f"#{pr['number']} with this update is merged already.")
-            elif SUPERSEDED not in labels and not args.force:
-                plan.update(action="skip", reason=(
-                    f"#{pr['number']} with this update was closed without merging on {pr['closedAt'][:10]}. "
-                    "Run the workflow by hand with \"force\" to prepare it again."))
-            if plan["action"] == "skip":
-                break
+        history = pull_requests(head=plan["branch"])
+        # The open PR decides; the closed ones only matter without one
+        open_prs = [pr for pr in history if pr["state"] == "OPEN"]
+        merged = [pr for pr in history if pr["state"] == "MERGED"]
+        rejected = sorted((pr for pr in history if pr["state"] == "CLOSED"
+                           and SUPERSEDED not in {label["name"] for label in pr.get("labels", [])}),
+                          key=lambda pr: pr.get("closedAt") or "", reverse=True)
+        if open_prs:
+            pr = open_prs[0]
+            state = mergeable(pr["number"])
+            if state == "CONFLICTING":
+                plan["supersede"].append(pr["number"])
+                plan["notes"].append(f"#{pr['number']} has conflicts with main, so it is prepared again.")
+            else:
+                plan.update(action="skip", reason=f"#{pr['number']} is open for this update ({state.lower()}).")
+        elif merged and not args.force:
+            plan.update(action="skip", reason=f"#{merged[0]['number']} with this update is merged already.")
+        elif rejected and not args.force:
+            plan.update(action="skip", reason=(
+                f"#{rejected[0]['number']} with this update was closed without merging on "
+                f"{(rejected[0].get('closedAt') or '')[:10]}. Run the workflow by hand with \"force\" to prepare "
+                "it again."))
         if plan["action"] == "prepare":
-            for pr in pull_requests(state="open", label=LABEL):
-                if pr["headRefName"].startswith(prefix) and pr["headRefName"] != plan["branch"]:
+            # Other open PRs of this workflow that this plan replaces: an older
+            # version of the base image, or npm updates of packages this plan
+            # updates too (the marker in their text says which)
+            mine = marker_of(plan)
+            for pr in gh_json(["pr", "list", "--state", "open", "--label", LABEL, "--limit", "50",
+                               "--json", "number,headRefName,isCrossRepository,body"]) or []:
+                if pr.get("isCrossRepository") or pr["headRefName"] == plan["branch"]:
+                    continue
+                theirs = read_marker(pr.get("body") or "")
+                if not theirs or theirs.get("kind") != mine["kind"]:
+                    continue
+                if mine["kind"] == "base" or set(theirs.get("packages", {})) <= set(mine["packages"]):
                     plan["supersede"].append(pr["number"])
                     plan["notes"].append(f"#{pr['number']} prepared an older version of this update.")
 
@@ -539,6 +587,7 @@ class Report:
         self.findings = []  # (level, text)
         self.details = []  # (title, markdown)
         self.failed = False  # a build or test of the update failed
+        self.incomplete = []  # architectures without a comparison with main
 
     def flag(self, level, text):
         if (level, text) not in self.findings:
@@ -602,12 +651,31 @@ def compare_arch(arch, path, plan, report, rows):
     if failed_after:
         report.detail(f"Failed checks ({arch})", "\n".join(f"- **{c['name']}**: {c['detail'][:1500]}"
                                                            for c in failed_after))
-    if not (before / "checks.json").exists() or not (after / "checks.json").exists():
+    if outcome.get("build_after") == "success" and not checks_after:
+        report.failed = True
+        report.flag("high", f"The end-to-end test of the update left no results on {arch}, so it is not validated.")
+    if not checks_before or not checks_after:
+        report.incomplete.append(arch)
         for row in COMPARE_ROWS:
             rows[row][arch] = "not compared"
         return
 
+    def facts_missing(*names):
+        return [n for n in names if read_text(before / n) is None or read_text(after / n) is None]
+
+    for row, names in (("Docs index (files, sections, links)", ["docs-files.tsv"]),
+                       ("Program versions", ["versions.json"]), ("System packages", ["apk.txt"]),
+                       ("npm packages in the image", ["node-modules.txt"]),
+                       ("bashio functions the add-on uses", ["bashio.json"])):
+        if facts_missing(*names):
+            rows[row][arch] = "not compared (facts missing)"
+            report.incomplete.append(f"{arch}: {row}")
+
     def same_json(name, row, level, what):
+        if facts_missing(name):
+            rows[row][arch] = "not compared (facts missing)"
+            report.incomplete.append(f"{arch}: {row}")
+            return
         a, b = read_text(before / name, ""), read_text(after / name, "")
         if a == b:
             rows[row][arch] = "same"
@@ -622,7 +690,9 @@ def compare_arch(arch, path, plan, report, rows):
               "The MCP tools answer differently against the same mock Home Assistant")
 
     a, b = read_text(before / "docs-files.tsv", ""), read_text(after / "docs-files.tsv", "")
-    if a == b:
+    if facts_missing("docs-files.tsv"):
+        pass
+    elif a == b:
         rows["Docs index (files, sections, links)"][arch] = \
             f"same ({sum(1 for line in a.splitlines() if line.count(chr(9)) >= 4)} files)"
     else:
@@ -693,7 +763,9 @@ def compare_arch(arch, path, plan, report, rows):
     bashio_a = load_json(before / "bashio.json", {})
     bashio_b = load_json(after / "bashio.json", {})
     defined_a = {k for k, v in bashio_a.items() if v["state"] == "defined"}
-    if not defined_a:
+    if facts_missing("bashio.json"):
+        pass
+    elif not defined_a:
         rows["bashio functions the add-on uses"][arch] = "not checked"
     else:
         missing = sorted(k for k in defined_a if bashio_b.get(k, {}).get("state") != "defined")
@@ -714,7 +786,8 @@ def compare_arch(arch, path, plan, report, rows):
     versions_b = load_json(after / "versions.json", {})
     changes = [f"{k} {versions_a.get(k) or '?'} → {versions_b.get(k) or '?'}"
                for k in sorted(set(versions_a) | set(versions_b)) if versions_a.get(k) != versions_b.get(k)]
-    rows["Program versions"][arch] = "; ".join(changes) or "same"
+    if not facts_missing("versions.json"):
+        rows["Program versions"][arch] = "; ".join(changes) or "same"
 
     def line(value, parts):
         return ".".join(str(value or "").lstrip("v").split(".")[:parts])
@@ -741,7 +814,9 @@ def compare_arch(arch, path, plan, report, rows):
     removed = sorted(names(apk_a) - names(apk_b))
     added = sorted(names(apk_b) - names(apk_a))
     updated = sorted(set(apk_b) - set(apk_a))
-    if apk_a == apk_b:
+    if facts_missing("apk.txt"):
+        pass
+    elif apk_a == apk_b:
         rows["System packages"][arch] = f"same ({len(apk_a)})"
     else:
         rows["System packages"][arch] = (f"{len(updated)} new versions, {len(added)} added, {len(removed)} removed")
@@ -752,7 +827,9 @@ def compare_arch(arch, path, plan, report, rows):
 
     modules_a = set(read_text(before / "node-modules.txt", "").split())
     modules_b = set(read_text(after / "node-modules.txt", "").split())
-    if modules_a == modules_b:
+    if facts_missing("node-modules.txt"):
+        pass
+    elif modules_a == modules_b:
         rows["npm packages in the image"][arch] = f"same ({len(modules_a)})"
     else:
         rows["npm packages in the image"][arch] = f"{len(modules_b - modules_a)} new, {len(modules_a - modules_b)} gone"
@@ -897,7 +974,8 @@ def cmd_report(args):
         passed += sum(1 for c in checks if c["ok"])
 
     run_url = args.run_url
-    lines = [f"Prepared by the Action \"Prepare update PR\" from #{plan['issue']} ([workflow run]({run_url})). "
+    lines = [f"<!-- prepared-update {json.dumps(marker_of(plan))} -->",
+             f"Prepared by the Action \"Prepare update PR\" from #{plan['issue']} ([workflow run]({run_url})). "
              f"Refs #{plan['issue']}", "", "## Update", ""]
     for update in plan["updates"]:
         if update["type"] == "npm":
@@ -917,9 +995,15 @@ def cmd_report(args):
         lines.append(f"- Note: {note}")
 
     lines += ["", f"## Risk: {BADGE[level]}", ""]
-    if not report.findings or level == "low":
+    if not failed and not report.incomplete and not report.findings:
         lines.append("All tests pass on both architectures, and the update behaves like main in every comparison "
                      "below.")
+    elif not failed and level == "low" and not report.incomplete:
+        lines.append("All tests pass on both architectures; the comparisons with main show only the minor points "
+                     "below.")
+    elif not failed and report.incomplete:
+        lines.append("All tests of the update pass, but not everything could be compared with main: "
+                     + ", ".join(report.incomplete) + ". Look at these by hand.")
     for lvl in ("high", "medium", "low"):
         for found_level, text in report.findings:
             if found_level == lvl:
@@ -1052,20 +1136,31 @@ def set_coderabbit_note(pr, text):
 def cmd_coderabbit(args):
     repo = os.environ["GH_REPO"]
     pr = args.pr
-    latest = last_coderabbit_use(repo, pr)
-    if latest:
+    # The job may run 300 minutes; keep a few for the last note
+    budget_end = time.monotonic() + BUDGET_MINUTES * 60
+
+    def remaining():
+        return budget_end - time.monotonic()
+
+    # Wait for the slot, and again if another PR came up while waiting
+    while (latest := last_coderabbit_use(repo, pr)) is not None:
         wait = (latest + CODERABBIT_SLOT - datetime.now(timezone.utc)).total_seconds()
-        if wait > 0:
-            ready = datetime.now(timezone.utc) + timedelta(seconds=wait)
-            set_coderabbit_note(pr, f"Waiting until {iso(ready)} (70 minutes after the last pull request of the "
-                                    "owner, so that CodeRabbit reviews each one), then the workflow asks for a review.")
-            time.sleep(min(wait, 80 * 60))
+        if wait <= 0:
+            break
+        if wait > remaining():
+            set_coderabbit_note(pr, "The 70-minute slot for CodeRabbit did not come up in time; ask by hand with a "
+                                    "comment `@coderabbitai review`.")
+            return 0
+        ready = datetime.now(timezone.utc) + timedelta(seconds=wait)
+        set_coderabbit_note(pr, f"Waiting until {iso(ready)} (70 minutes after the last pull request of the "
+                                "owner, so that CodeRabbit reviews each one), then the workflow asks for a review.")
+        time.sleep(wait + 5)
     retries = 0
     since = datetime.now(timezone.utc).replace(microsecond=0)
     run(["gh", "pr", "comment", str(pr), "--body", "@coderabbitai review"])
     set_coderabbit_note(pr, f"Review requested at {iso(since)}; the outcome follows here.")
     seen = set()
-    deadline = time.monotonic() + 60 * 60
+    deadline = min(time.monotonic() + 60 * 60, budget_end)
     while time.monotonic() < deadline:
         time.sleep(60)
         reviews = [r for r in gh_json(["api", f"repos/{repo}/pulls/{pr}/reviews?per_page=100"]) or []
@@ -1073,8 +1168,9 @@ def cmd_coderabbit(args):
                    and parse_time(r["submitted_at"]) >= since]
         if reviews:
             review = reviews[-1]
-            match = re.search(r"Actionable comments posted:\s*(\d+)", review.get("body") or "")
-            count = int(match.group(1)) if match else len(
+            match = re.search(r"Actionable comments posted:\s*(\d+)|(\d+) actionable comments?",
+                              review.get("body") or "")
+            count = int(match.group(1) or match.group(2)) if match else len(
                 gh_json(["api", f"repos/{repo}/pulls/{pr}/reviews/{review['id']}/comments?per_page=100"]) or [])
             text = (f"CodeRabbit reviewed this PR: **{count} actionable comment{'s' if count != 1 else ''}** "
                     f"([review]({review.get('html_url')})).") if count else \
@@ -1096,13 +1192,17 @@ def cmd_coderabbit(args):
                     set_coderabbit_note(pr, f"CodeRabbit's review limit was reached three times; ask again by hand "
                                             "with a comment `@coderabbitai review`.")
                     return 0
+                if (minutes + 2 + 10) * 60 > remaining():
+                    set_coderabbit_note(pr, "CodeRabbit's review limit is reached, and the next review would come "
+                                            "too late for this job; ask by hand with a comment `@coderabbitai review`.")
+                    return 0
                 retries += 1
                 set_coderabbit_note(pr, f"CodeRabbit's review limit is reached; the workflow asks again in "
                                         f"{minutes + 2} minutes.")
                 time.sleep((minutes + 2) * 60)
                 since = datetime.now(timezone.utc).replace(microsecond=0)
                 run(["gh", "pr", "comment", str(pr), "--body", "@coderabbitai review"])
-                deadline = time.monotonic() + 60 * 60
+                deadline = min(time.monotonic() + 60 * 60, budget_end)
                 break
             if re.search(r"review triggered|actions performed|action performed", text, re.I):
                 continue
@@ -1116,8 +1216,7 @@ def cmd_coderabbit(args):
                 set_coderabbit_note(pr, f"CodeRabbit did not review: \"{text[:300]}\" ([comment]"
                                         f"({comment.get('html_url')})). Ask again by hand with `@coderabbitai review`.")
                 return 0
-    set_coderabbit_note(pr, "CodeRabbit did not answer within an hour; ask by hand with a comment "
-                            "`@coderabbitai review`.")
+    set_coderabbit_note(pr, "CodeRabbit did not answer in time; ask by hand with a comment `@coderabbitai review`.")
     return 0
 
 
