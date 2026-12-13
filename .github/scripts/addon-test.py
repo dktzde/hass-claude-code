@@ -376,14 +376,24 @@ def test_start(image, network, checks, facts):
         checks.add("ttyd serves its page with the browser scripts", page and not missing,
                    f"missing in the page: {missing}" if page else "no page on the ingress port")
 
-        files = docker("exec", name, "sh", "-c",
-                       "for f in /etc/claude-code/CLAUDE.md /etc/claude-code/managed-mcp.json "
-                       "/etc/claude-code/managed-settings.json /etc/profile.d/claude.sh /homeassistant/CLAUDE.md; "
-                       "do test -s \"$f\" || echo \"$f\"; done", check=False).stdout.split()
-        checks.add("init-claude writes its files", not files, f"missing or empty: {files}")
-        profile = docker("exec", name, "cat", "/etc/profile.d/claude.sh", check=False).stdout
-        checks.add("init-claude takes the MQTT credentials from the Supervisor",
-                   "MQTT_HOST=core-mosquitto" in profile, "no MQTT_HOST in /etc/profile.d/claude.sh")
+        inspection = docker("exec", name, "sh", "-c",
+                            "for f in /etc/claude-code/CLAUDE.md /etc/claude-code/managed-mcp.json "
+                            "/etc/claude-code/managed-settings.json /etc/profile.d/claude.sh /homeassistant/CLAUDE.md; "
+                            "do test -s \"$f\" || echo \"$f\"; done", check=False)
+        files = inspection.stdout.split()
+        checks.add("init-claude writes its files", inspection.returncode == 0 and not files,
+                   f"missing or empty: {files}" if inspection.returncode == 0
+                   else f"could not look: {inspection.stderr.strip()[-300:]}")
+        # The values as the shell reads them; only the names go into the report
+        values = docker("exec", name, "bash", "-c", "source /etc/profile.d/claude.sh && "
+                        "printf '%s\\n' \"$MQTT_HOST\" \"$MQTT_PORT\" \"$MQTT_USERNAME\" \"$MQTT_PASSWORD\"",
+                        check=False)
+        expected = {"MQTT_HOST": "core-mosquitto", "MQTT_PORT": "1883", "MQTT_USERNAME": "addons",
+                    "MQTT_PASSWORD": "mock-password"}
+        got_values = dict(zip(expected, values.stdout.split("\n"))) if values.returncode == 0 else {}
+        wrong = [key for key, value in expected.items() if got_values.get(key) != value]
+        checks.add("init-claude takes the MQTT credentials from the Supervisor", not wrong,
+                   f"wrong or missing in /etc/profile.d/claude.sh: {', '.join(wrong)}")
         mcp_config = docker("exec", name, "cat", "/etc/claude-code/managed-mcp.json", check=False).stdout
         try:
             server = json.loads(mcp_config)["mcpServers"]["home-assistant"]
@@ -433,10 +443,13 @@ def test_start(image, network, checks, facts):
 # --- image facts ---------------------------------------------------------------
 
 def run_in(image, script, timeout=120):
-    return docker("run", "--rm", "--entrypoint", "bash", image, "-c", script, timeout=timeout, check=False).stdout
+    """stdout of a bash script in the image; raises if the script fails."""
+    return docker("run", "--rm", "--entrypoint", "bash", image, "-c", "set -o pipefail\n" + script,
+                  timeout=timeout).stdout
 
 
 VERSIONS_SCRIPT = r"""
+set +o pipefail
 v() { printf '%s=%s\n' "$1" "$(eval "$2" 2>/dev/null | head -1)"; }
 v alpine 'cat /etc/alpine-release'
 v python 'python3 -c "import platform; print(platform.python_version())"'
@@ -478,11 +491,31 @@ def bashio_functions():
                 text = path.read_text(errors="ignore")
             except OSError:
                 continue
-            names.update(re.findall(r"bashio::[A-Za-z0-9_]+(?:\.[A-Za-z0-9_]+)*", text))
+            names.update(re.findall(r"bashio::[A-Za-z0-9_]+(?:\.[A-Za-z0-9_]+)*(?![.\w*])", text))
     return sorted(names)
 
 
-def collect_facts(image, facts):
+def collect_facts(image, facts, checks):
+    """Each fact that cannot be read is a failed check and has no file, so a
+    comparison never mistakes it for an empty result."""
+    def fact(name, collect):
+        try:
+            collect()
+        except Exception as err:  # noqa: BLE001 - reported as a failed check
+            checks.add(f"fact {name} could be read", False, f"{type(err).__name__}: {str(err)[-500:]}")
+
+    fact("versions", lambda: collect_versions(image, facts))
+    fact("apk.txt", lambda: (facts / "apk.txt").write_text(
+        run_in(image, "apk list --installed 2>/dev/null | awk '{print $1}' | LC_ALL=C sort")))
+    fact("node-modules.txt", lambda: (facts / "node-modules.txt").write_text(
+        run_in(image, "ls /opt/mcp-server/node_modules/.pnpm | grep -v -e '^node_modules$' -e '^lock.yaml$' "
+                      "| LC_ALL=C sort")))
+    fact("docs-files.tsv", lambda: (facts / "docs-files.tsv").write_text(run_in(image, DOCS_FILES_SCRIPT)))
+    fact("bashio.json", lambda: collect_bashio(image, facts))
+    fact("dist", lambda: collect_dist(image, facts))
+
+
+def collect_versions(image, facts):
     versions = {}
     for line in run_in(image, VERSIONS_SCRIPT).splitlines():
         key, _, value = line.partition("=")
@@ -494,13 +527,8 @@ def collect_facts(image, facts):
     write_json(facts / "image.json", {"size_bytes": inspect.get("Size"),
                                       "labels": {k: v for k, v in labels.items() if "date" not in k.lower()}})
 
-    apk = run_in(image, "apk list --installed 2>/dev/null | awk '{print $1}' | LC_ALL=C sort")
-    (facts / "apk.txt").write_text(apk)
-    modules = run_in(image, "ls /opt/mcp-server/node_modules/.pnpm | grep -v -e '^node_modules$' -e '^lock.yaml$' "
-                            "| LC_ALL=C sort")
-    (facts / "node-modules.txt").write_text(modules)
-    (facts / "docs-files.tsv").write_text(run_in(image, DOCS_FILES_SCRIPT))
 
+def collect_bashio(image, facts):
     functions = bashio_functions()
     script = ("source /usr/lib/bashio/bashio.sh > /dev/null 2>&1 || true\n"
               "set +o errexit +o nounset +o pipefail\n"
@@ -516,8 +544,12 @@ def collect_facts(image, facts):
         parts = line.split()
         if len(parts) == 4:
             bashio[parts[0]] = {"state": parts[1], "hash": parts[2], "deprecated": parts[3] == "yes"}
+    if not bashio:
+        raise RuntimeError("no bashio function could be looked up")
     write_json(facts / "bashio.json", bashio)
 
+
+def collect_dist(image, facts):
     tar = docker("run", "--rm", "--entrypoint", "tar", image, "-C", "/opt/mcp-server", "-cf", "-", "dist",
                  binary=True).stdout
     with tarfile.open(fileobj=io.BytesIO(tar)) as archive:
@@ -541,31 +573,36 @@ def main():
         facts.mkdir(parents=True, exist_ok=True)
     network = f"addon-test-{os.getpid()}"
     mock = f"{network}-mock"
-    docker("network", "create", network)
+    created = False
     try:
+        docker("network", "create", network)
+        created = True
         docker("run", "-d", "--name", mock, "--network", network, "--network-alias", "supervisor",
                "-v", f"{SCRIPT_DIR / 'mock-supervisor.py'}:/mock-supervisor.py:ro",
                "--entrypoint", "python3", args.image, "-I", "-u", "/mock-supervisor.py",
                "--port", "80", "--token", TOKEN)
         ready = wait_for(lambda: '"ready": true' in docker("logs", mock, check=False).stdout, 30)
-        if not checks.add("the mock Supervisor starts", ready, docker("logs", mock, check=False).stderr[-1000:]):
-            raise SystemExit(1)
-
-        print("::group::MCP server against the mock Home Assistant")
-        test_mcp(args.image, network, mock, checks, facts)
-        print("::endgroup::")
-        print("::group::Add-on start against the mock Supervisor")
-        test_start(args.image, network, checks, facts)
-        print("::endgroup::")
+        if checks.add("the mock Supervisor starts", ready, docker("logs", mock, check=False).stderr[-1000:]):
+            print("::group::MCP server against the mock Home Assistant")
+            test_mcp(args.image, network, mock, checks, facts)
+            print("::endgroup::")
+            print("::group::Add-on start against the mock Supervisor")
+            test_start(args.image, network, checks, facts)
+            print("::endgroup::")
+            if facts:
+                write_json(facts / "mock-requests.json", sorted(
+                    {f"{r.get('method')} {r.get('path')}" for r in mock_requests(mock)}))
         if facts:
-            write_json(facts / "mock-requests.json", sorted(
-                {f"{r.get('method')} {r.get('path')}" for r in mock_requests(mock)}))
-            collect_facts(args.image, facts)
+            collect_facts(args.image, facts, checks)
     except Exception as err:  # noqa: BLE001 - every failure must end up as a failed check
         checks.add("the test itself ran through", False, f"{type(err).__name__}: {err}")
     finally:
-        docker("rm", "-f", mock, check=False)
-        docker("network", "rm", network, check=False)
+        cleanup = [("rm", "-f", mock)] + ([("network", "rm", network)] if created else [])
+        for step in cleanup:
+            try:
+                docker(*step, check=False, timeout=60)
+            except Exception as err:  # noqa: BLE001 - a hanging cleanup is a failure too
+                checks.add(f"docker {' '.join(step[:2])} cleans up", False, f"{type(err).__name__}: {err}")
         if facts:
             write_json(facts / "checks.json", checks.results)
 

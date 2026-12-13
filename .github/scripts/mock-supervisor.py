@@ -263,10 +263,13 @@ class Handler(BaseHTTPRequestHandler):
             if not isinstance(data, dict):
                 self.send(400, {"message": "Data should be a JSON object."})
                 return
+            ids = data.get("entity_id", [])
+            ids = [ids] if isinstance(ids, str) else ids
+            if not isinstance(ids, list) or not all(isinstance(i, str) for i in ids):
+                self.send(400, {"message": "entity_id must be an entity ID or a list of entity IDs."})
+                return
             changed = []
             if domain in ("light", "switch"):
-                ids = data.get("entity_id", [])
-                ids = [ids] if isinstance(ids, str) else ids
                 for s in STATES:
                     if s["entity_id"] in ids:
                         new = json.loads(json.dumps(s))
