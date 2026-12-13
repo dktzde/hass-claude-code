@@ -63,7 +63,7 @@ RUN cd mcp-server && pnpm prune --prod
 # The base image is set here and nowhere else (there is no build.yaml). It is a
 # fixed FROM, not ARG BUILD_FROM: a Supervisor before 2026.04.0 passes its own
 # BUILD_FROM when there is no build.yaml, which would override an ARG default.
-FROM ghcr.io/hassio-addons/base:21.0.11
+FROM ghcr.io/hassio-addons/base:21.1.1
 
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 

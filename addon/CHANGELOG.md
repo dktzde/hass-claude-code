@@ -1,3 +1,10 @@
+## 0.21.0
+
+<sub>2026-12-13</sub>
+
+- **Automated update** by the GitHub Action "Prepare update PR" ([workflow run](https://github.com/dktzde/hass-claude-code/actions/runs/49097757680)), merged after review
+- Update the base image to 21.1.1 (was 21.0.11): Alpine 3.24.4, Python 3.14, Node.js 24
+
 ## 0.20.1
 
 <sub>2026-12-13</sub>
