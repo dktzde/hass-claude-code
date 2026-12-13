@@ -690,7 +690,15 @@ def compare_arch(arch, path, plan, report, rows):
               "The MCP tools answer differently against the same mock Home Assistant")
 
     a, b = read_text(before / "docs-files.tsv", ""), read_text(after / "docs-files.tsv", "")
-    if facts_missing("docs-files.tsv"):
+    # Both builds clone the docs from main; if main got new docs in between,
+    # differences in the index and the search are not the update's
+    docs_differ = not facts_missing("docs-tree.txt") and \
+        read_text(before / "docs-tree.txt") != read_text(after / "docs-tree.txt")
+    if docs_differ:
+        for row in ("Docs index (files, sections, links)", SEARCH_ROW):
+            rows[row][arch] = "not compared (main got new docs between the two builds)"
+        report.incomplete.append(f"{arch}: docs (main got new docs between the builds; run again)")
+    if facts_missing("docs-files.tsv") or docs_differ:
         pass
     elif a == b:
         rows["Docs index (files, sections, links)"][arch] = \
@@ -709,7 +717,9 @@ def compare_arch(arch, path, plan, report, rows):
     other_order = [q for q in searches_a if searches_a[q] != searches_b.get(q)
                    and sorted(searches_a[q]) == sorted(searches_b.get(q) or [])]
     different = [q for q in searches_a if sorted(searches_a[q]) != sorted(searches_b.get(q) or [])]
-    if different:
+    if docs_differ:
+        pass
+    elif different:
         rows[SEARCH_ROW][arch] = f"**{len(different)} of {len(searches_a)} differ**"
         report.flag("medium", f"Docs search finds other sections for {len(different)} queries ({arch}).")
         report.detail(f"Docs search ({arch})", "\n".join(
@@ -722,7 +732,10 @@ def compare_arch(arch, path, plan, report, rows):
         rows[SEARCH_ROW][arch] = f"same ({len(searches_a)} queries)"
 
     changed = compare_tree(before / "dist", after / "dist")
-    if not changed:
+    if not (before / "dist").is_dir() or not (after / "dist").is_dir():
+        rows["Compiled MCP server (`dist/`)"][arch] = "not compared (facts missing)"
+        report.incomplete.append(f"{arch}: compiled MCP server")
+    elif not changed:
         rows["Compiled MCP server (`dist/`)"][arch] = "same"
     else:
         rows["Compiled MCP server (`dist/`)"][arch] = f"**{len(changed)} files differ**"
@@ -1021,7 +1034,8 @@ def cmd_report(args):
               "\"Test build\" does not run here; this run built and tested the same and more (status \"Prepare "
               "update PR\" of the commit). After a push to this branch, \"Test build\" runs as usual.",
               "", "## Compared with main", "",
-              "Both images were built in the same run from the same docs, so any difference comes from the update.",
+              "Both images were built in the same run and checked to contain the same docs, so any difference "
+              "comes from the update.",
               "", "| What | amd64 | aarch64 |", "|---|---|---|"]
     for row in COMPARE_ROWS:
         lines.append(f"| {row} | {rows[row].get('amd64', '–')} | {rows[row].get('aarch64', '–')} |")
@@ -1099,28 +1113,27 @@ def iso(moment):
 
 
 def last_coderabbit_use(repo, pr):
-    """The latest pull request of the owner (any repository) or review request
-    of this workflow, apart from this PR. CodeRabbit reviews about one PR an
+    """The latest pull request of the owner (any repository) or request to
+    CodeRabbit on one, apart from this PR. CodeRabbit reviews about one PR an
     hour for free, so requests keep 70 minutes apart."""
     owner = repo.split("/")[0]
     since = datetime.now(timezone.utc) - CODERABBIT_SLOT
     latest = None
-    items = gh_json(["api", "-X", "GET", "search/issues", "-f", f"q=owner:{owner} is:pr created:>={iso(since)}",
+    items = gh_json(["api", "-X", "GET", "search/issues", "-f", f"q=owner:{owner} is:pr updated:>={iso(since)}",
                      "-f", "per_page=50"]) or {}
     for item in items.get("items", []):
         if item.get("repository_url", "").endswith(f"/{repo}") and item.get("number") == pr:
             continue
         created = parse_time(item["created_at"])
-        latest = max(latest or created, created)
-    for other in pull_requests(state="all", label=LABEL):
-        if other["number"] == pr:
-            continue
-        comments = gh_json(["api", f"repos/{repo}/issues/{other['number']}/comments?since={iso(since)}"]) or []
+        if created >= since:
+            latest = max(latest or created, created)
+        other_repo = item.get("repository_url", "").split("/repos/", 1)[-1]
+        comments = gh_json(["api", f"repos/{other_repo}/issues/{item['number']}/comments?since={iso(since)}"
+                                   "&per_page=100"]) or []
         for comment in comments:
-            if comment.get("body", "").strip().startswith("@coderabbitai") and \
-                    comment.get("user", {}).get("login") == "github-actions[bot]":
-                created = parse_time(comment["created_at"])
-                latest = max(latest or created, created)
+            if (comment.get("body") or "").strip().startswith("@coderabbitai"):
+                asked = parse_time(comment["created_at"])
+                latest = max(latest or asked, asked)
     return latest
 
 

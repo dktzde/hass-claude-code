@@ -46,6 +46,7 @@ jobs:
     outputs:
       action: ${{ steps.plan.outputs.action }}
       base_sha: ${{ steps.plan.outputs.base_sha }}
+      branch: ${{ steps.plan.outputs.branch }}
     env:
       GH_REPO: ${{ github.repository }}
       GH_TOKEN: ${{ github.token }}
@@ -171,6 +172,12 @@ jobs:
     needs: [plan, test]
     if: ${{ !cancelled() && needs.plan.outputs.action == 'prepare' }}
     runs-on: ubuntu-latest
+    # Two runs that end up on the same branch (for example two issues with
+    # the same title) publish one after the other; the second then finds the
+    # open PR and leaves it alone
+    concurrency:
+      group: prepare-update-publish-${{ needs.plan.outputs.branch }}-${{ inputs.dry_run }}
+      cancel-in-progress: false
     permissions:
       contents: write
       issues: write

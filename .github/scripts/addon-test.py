@@ -511,6 +511,9 @@ def collect_facts(image, facts, checks):
         run_in(image, "ls /opt/mcp-server/node_modules/.pnpm | grep -v -e '^node_modules$' -e '^lock.yaml$' "
                       "| LC_ALL=C sort")))
     fact("docs-files.tsv", lambda: (facts / "docs-files.tsv").write_text(run_in(image, DOCS_FILES_SCRIPT)))
+    # One hash over the bundled docs, to see whether two images have the same
+    fact("docs-tree.txt", lambda: (facts / "docs-tree.txt").write_text(
+        run_in(image, "cd /opt/docs && find . -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum | sha256sum")))
     fact("bashio.json", lambda: collect_bashio(image, facts))
     fact("dist", lambda: collect_dist(image, facts))
 
