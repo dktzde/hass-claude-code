@@ -450,7 +450,7 @@ v jq 'jq --version'
 v ripgrep 'rg --version | head -1 | cut -d" " -f2'
 v curl 'curl --version | head -1 | cut -d" " -f2'
 v bash 'bash --version | head -1 | sed "s/.*version \([^ ]*\).*/\1/"'
-v s6_overlay 'ls /package/admin | sed -n "s/^s6-overlay-//p" | sort -V | tail -1'
+v s6_overlay 'ls /package/admin | sed -n "s/^s6-overlay-\([0-9]\)/\1/p" | sort -V | tail -1'
 v sqlite_in_mcp_server 'cd /opt/mcp-server && node -e "console.log(require(\"better-sqlite3\")(\":memory:\").prepare(\"select sqlite_version() as v\").get().v)"'
 v pyyaml 'python3 -c "import yaml; print(yaml.__version__)"'
 """
@@ -487,10 +487,10 @@ def collect_facts(image, facts):
     for line in run_in(image, VERSIONS_SCRIPT).splitlines():
         key, _, value = line.partition("=")
         versions[key] = value.strip()
-    write_json(facts / "versions.json", versions)
-
     inspect = json.loads(docker("image", "inspect", image).stdout)[0]
     labels = inspect.get("Config", {}).get("Labels") or {}
+    versions["base_image"] = labels.get("io.hass.base.version", "")
+    write_json(facts / "versions.json", versions)
     write_json(facts / "image.json", {"size_bytes": inspect.get("Size"),
                                       "labels": {k: v for k, v in labels.items() if "date" not in k.lower()}})
 

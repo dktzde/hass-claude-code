@@ -663,6 +663,9 @@ def compare_arch(arch, path, plan, report, rows):
                     if re.search(r"warn|deprecat|error|fatal", line, re.I)]
     if log_a == log_b:
         rows["Add-on start log"][arch] = "same"
+    elif sorted(log_a.splitlines()) == sorted(log_b.splitlines()):
+        # s6 starts services in parallel, so their lines come in any order
+        rows["Add-on start log"][arch] = "same lines, other order (s6 starts services in parallel)"
     else:
         rows["Add-on start log"][arch] = f"differs ({len(new_warnings)} new warnings)" if new_warnings else "differs"
         if new_warnings:
