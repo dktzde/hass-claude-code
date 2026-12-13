@@ -335,12 +335,15 @@ def plan_base(plan):
 
 def pull_requests(**filters):
     args = ["pr", "list", "--state", filters.get("state", "all"), "--limit", "50",
-            "--json", "number,state,headRefName,labels,url,mergedAt,closedAt"]
+            "--json", "number,state,headRefName,headRepositoryOwner,labels,url,mergedAt,closedAt"]
     if "head" in filters:
         args += ["--head", filters["head"]]
     if "label" in filters:
         args += ["--label", filters["label"]]
-    return gh_json(args) or []
+    # Only branches of this repository: a fork may use the same branch name
+    owner = os.environ.get("GH_REPO", "/").split("/")[0]
+    return [pr for pr in gh_json(args) or []
+            if (pr.get("headRepositoryOwner") or {}).get("login", owner) == owner]
 
 
 def mergeable(number):
