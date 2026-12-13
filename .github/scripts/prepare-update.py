@@ -1131,21 +1131,32 @@ def last_coderabbit_use(repo, pr):
         repos = [repo]
     for name in repos:
         try:
-            pulls = gh_json(["api", f"repos/{name}/pulls?state=all&sort=updated&direction=desc&per_page=30"]) or []
+            # Newest updates first; page on until one is older than the window
+            pulls = []
+            for page in range(1, 11):
+                batch = gh_json(["api", f"repos/{name}/pulls?state=all&sort=updated&direction=desc&per_page=100"
+                                        f"&page={page}"]) or []
+                pulls += batch
+                if len(batch) < 100 or parse_time(batch[-1]["updated_at"]) < since:
+                    break
         except SystemExit as err:
             print(f"::warning::Could not list the pull requests of {name}: {err}")
             continue
         for item in pulls:
             if parse_time(item["updated_at"]) < since:
                 break
-            if name == repo and item.get("number") == pr:
-                continue
             created = parse_time(item["created_at"])
-            if created >= since:
+            # This PR's own creation does not count, its earlier requests do
+            if created >= since and not (name == repo and item.get("number") == pr):
                 latest = max(latest or created, created)
             try:
-                comments = gh_json(["api", f"repos/{name}/issues/{item['number']}/comments?since={iso(since)}"
-                                           "&per_page=100"]) or []
+                comments = []
+                for page in range(1, 11):
+                    batch = gh_json(["api", f"repos/{name}/issues/{item['number']}/comments?since={iso(since)}"
+                                            f"&per_page=100&page={page}"]) or []
+                    comments += batch
+                    if len(batch) < 100:
+                        break
             except SystemExit:
                 continue
             for comment in comments:
