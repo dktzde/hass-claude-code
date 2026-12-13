@@ -1,0 +1,103 @@
+name: Prepare update PR
+
+# Turns the issues of the weekly "Update add-on" that need a manual update (a
+# new major version of an npm package of the MCP server, a new base image)
+# into a pull request. For each issue, prepare-update-run.yml changes the
+# files, builds and tests the add-on for amd64 and aarch64, compares it with
+# main, rates the risk in the PR text and asks CodeRabbit for a review. The
+# maintainer reviews the PR and merges it by hand. See MAINTENANCE.md,
+# "Prepared update PRs".
+#
+# Runs after each successful "Update add-on" on main, so a PR follows a new
+# issue right away and is prepared again once main moved and it conflicts,
+# and by hand (Run workflow, optionally for one issue). A pull request that
+# changes this workflow or its scripts gets a test run, as does a manual run
+# on another branch: it plans, builds, tests and shows the PR text in the
+# step summary, but pushes nothing and changes no PR or issue.
+
+on:
+  workflow_run:
+    workflows: ["Update add-on"]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      issue:
+        description: "Issue number (empty: every open issue about an npm major or the base image)"
+        required: false
+        default: ""
+      force:
+        description: "Prepare it again even if a PR for the same update was closed without merging"
+        type: boolean
+        default: false
+  pull_request:
+    paths:
+      - .github/workflows/prepare-update.yml
+      - .github/workflows/prepare-update-run.yml
+      - .github/scripts/prepare-update.py
+      - .github/scripts/addon-test.py
+      - .github/scripts/mock-supervisor.py
+
+permissions:
+  contents: read
+
+jobs:
+  select:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    permissions:
+      issues: read
+    outputs:
+      issues: ${{ steps.list.outputs.issues }}
+      dry_run: ${{ steps.list.outputs.dry_run }}
+    env:
+      GH_REPO: ${{ github.repository }}
+      GH_TOKEN: ${{ github.token }}
+      ISSUE: ${{ inputs.issue }}
+    steps:
+      - name: Find the issues
+        id: list
+        run: |
+          # Only main opens pull requests; everything else is a test run
+          if [ "$GITHUB_EVENT_NAME" = pull_request ] || [ "$GITHUB_REF" != refs/heads/main ]; then
+            dry_run=true
+          else
+            dry_run=false
+          fi
+          if [ -n "$ISSUE" ]; then
+            if ! [[ "$ISSUE" =~ ^[0-9]+$ ]]; then
+              echo "::error::The issue must be a number, not \"$ISSUE\""
+              exit 1
+            fi
+            issues="[$ISSUE]"
+          else
+            issues=$(gh issue list --state open --limit 100 --json number,title --jq '[.[]
+              | select(.title == "New major versions of npm packages"
+                       or .title == "Base image: new version or end of support") | .number] | sort')
+          fi
+          { echo "issues=$issues"; echo "dry_run=$dry_run"; } >> "$GITHUB_OUTPUT"
+          echo "Issues: $issues; test run: $dry_run" >> "$GITHUB_STEP_SUMMARY"
+
+  prepare:
+    name: Issue ${{ matrix.issue }}
+    needs: select
+    if: needs.select.outputs.issues != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        issue: ${{ fromJSON(needs.select.outputs.issues) }}
+    # Runs for the same issue wait for each other, so one cannot replace the
+    # branch of a PR that the other just opened (test runs per branch)
+    concurrency:
+      group: prepare-update-${{ matrix.issue }}-${{ needs.select.outputs.dry_run == 'true' && github.ref || 'main' }}
+      cancel-in-progress: false
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: write
+      statuses: write
+    uses: ./.github/workflows/prepare-update-run.yml
+    with:
+      issue: ${{ matrix.issue }}
+      dry_run: ${{ needs.select.outputs.dry_run == 'true' }}
+      force: ${{ inputs.force == true }}

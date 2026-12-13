@@ -8,6 +8,8 @@ Each update section ends with what went wrong or nearly went wrong last time, so
 
 ## How a manual update is released
 
+For the base image and the npm majors, the Action "Prepare update PR" now does this and opens the pull request (see "Prepared update PRs" below); the steps stay the reference for doing it by hand and for fixing a prepared PR.
+
 1. Work on a branch. Change the files below, set a new minor version in `addon/config.yaml` (for example 0.4.0) and write the `addon/CHANGELOG.md` entry by hand.
 2. One commit per topic, for example the base image first and the npm majors second, and a test run after each: run the Action "Update add-on" on the branch (Actions → Update add-on → Run workflow → choose the branch). A failing run then points to one commit, and a commit that breaks on a device can be reverted alone. Merge the PR with a merge commit, not squashed, so the commits stay separate on `main`.
 3. A run on any branch but `main` is a test run: it builds and checks the image, but never pushes and never changes issues. The step summary lists what it would have released and which issues it would have opened or closed.
@@ -16,6 +18,45 @@ Each update section ends with what went wrong or nearly went wrong last time, so
 6. Update in Home Assistant with "backup before update", then check on the device: the add-on starts, Claude can switch a light on and off (`call_service`), `search_docs` finds something.
 
 Plan the commit split before the first push. In Claude Code cloud sessions, rewriting a pushed branch (reset, force push) is blocked; for 0.4.0 the combined first commit was undone with `git revert` and the topics were committed again one by one.
+
+## Prepared update PRs
+
+For the base image and the npm majors, the Action "Prepare update PR" does steps 1 to 4 above on its own and opens a pull request; the maintainer only reviews it and merges it by hand. Files: `.github/workflows/prepare-update.yml` (triggers, one call per issue), `.github/workflows/prepare-update-run.yml` (the jobs), `.github/scripts/prepare-update.py` (plan, change, report, CodeRabbit), `.github/scripts/addon-test.py` and `.github/scripts/mock-supervisor.py` (end-to-end test).
+
+When it runs:
+
+- After every successful run of "Update add-on" on `main` (`workflow_run`), for each open issue "New major versions of npm packages" and "Base image: new version or end of support". The issues themselves cannot start it: GitHub starts no workflow for an issue that a workflow opened.
+- By hand: Actions → Prepare update PR → Run workflow, optionally with one issue number, and with "force" to prepare an update again whose PR was closed without merging.
+- As a test run for every pull request that changes these files, and for a manual run on another branch: it plans, changes, builds, tests and writes the PR text into the step summary, but pushes nothing and changes no PR, issue or status. If a build or test of the update fails, the test run fails (job `test-run-result`).
+
+What one run does for an issue:
+
+1. **Plan:** reads the issue, then checks it against the sources: the npm registry (the latest version, `engines.node`, whether other dependencies accept it as a peer) or the releases of `hassio-addons/app-base` (the Alpine version of the new image). A base image issue that is only about support dates gives nothing to prepare. `@types/node` follows the Node.js major of the image, as in "npm major updates".
+2. **Change:** a branch `auto/npm-<package>-<major>` or `auto/base-image-<version>`, one commit per update (npm: `package.json` and the lockfile regenerated from scratch, like the weekly run; base image: both `FROM` lines of the Dockerfile), and a release commit with the next minor version and a changelog entry. Commits are by `github-actions[bot]`.
+3. **Test, on native amd64 and aarch64 runners:** builds main and the update in the same run (same docs), runs `check-image.sh` (whose `addon-test.py` also records the facts of the update) and `apparmor-test.sh` on the update, and `addon-test.py --facts --no-fail` on main. Missing results of the update count as a failed test; missing facts of either image show as "not compared", never as equal.
+4. **Compare and rate:** MCP tool list, tool answers against the mock, docs index and search results, compiled `dist/`, start log, stop time, API requests, the bashio functions the add-on uses, program versions, image size, system and npm packages, new build or pnpm warnings, plus the upstream changelog and where the MCP server uses the package. The risk is 🔴 high when something fails or a runtime changes (Alpine, Python, Node.js, a missing bashio function, unmet `engines` or peer dependencies), 🟡 medium when everything passes but something behaves differently than on main, 🟢 low otherwise.
+5. **Pull request:** with the label `prepared-update`, "Refs #<issue>", the risk and all results in its text, and a commit status "Prepare update PR". If a test failed, it is a draft and CodeRabbit is not asked.
+6. **CodeRabbit:** the job `coderabbit` waits until 70 minutes after the last pull request of the owner (any repository) or the last review request of this workflow, comments `@coderabbitai review`, waits up to an hour (asking again after a review limit, at most three times) and writes the outcome into the "CodeRabbit" part of the PR text.
+
+Rules it follows:
+
+- An open PR for the same update is left alone. If it has conflicts with main (for example because the weekly run raised the version), the next run closes it (label `superseded`) and prepares it again on the current main. A newer target (say glob 16 while the PR for glob 15 is open) replaces the older PR the same way; a hidden marker in the PR text (`<!-- prepared-update {...} -->`) names the base image or the npm packages, and an npm PR is only replaced by one that covers all its packages.
+- Runs for the same issue wait for each other (concurrency group per issue), so one cannot replace the branch of a PR the other just opened.
+- A PR closed without merging is not prepared again for the same version, unless the run is started by hand with "force".
+- After the merge, `release.yml` publishes the release and then starts "Update add-on" on main once (job `update-after-prepared-pr`): it refreshes the package list and closes the issue when nothing is left. Then update in Home Assistant and check on the device (step 6 above).
+- "Test build" does not run for these PRs: GitHub starts no workflow for a pull request that a workflow opened. The PR's own run builds and tests the same and more; the commit status links to it. After a push to the branch (for example a fix), "Test build" runs as usual.
+- The changelog date is the day the PR was prepared. A PR that waits over a weekly run gets conflicts and is prepared again with the new date.
+- The repository setting "Allow GitHub Actions to create and approve pull requests" (Settings → Actions → General) must stay on, or `gh pr create` fails. Nothing requires reviews on `main`, so this lets the workflow open pull requests and nothing more.
+- If a real run cannot prepare a PR (for example the npm registry is down), it comments on the issue with a link to the log.
+
+### End-to-end test (`addon-test.py`)
+
+`mock-supervisor.py` stands in for everything the add-on reaches at `http://supervisor`: the Core REST API (states, services, the areas template, config), the Core websocket API (area and device registries, config entries) and the Supervisor API (add-on info and options with `mobile_tabs` and the tab options on, the MQTT service). Its data is fixed and made up, it stores nothing (so parallel calls always get the same answers), it checks the token, and it logs every request. `addon-test.py` runs it in a container of the image under test, on a Docker network where it has the name `supervisor`, and then:
+
+- calls every MCP tool with fixed arguments and checks the answers (area filter by id, alias and part of the name, service data reaching Home Assistant, unknown entity and service, websocket tools, a wrong token for REST and websocket, docs tools);
+- starts the image with its own `/init` and the options from the mock: s6 must start everything (`s6-has-started`), ttyd must serve its page with the three browser scripts, `init-claude` must write its files (with the MQTT variables), a WebSocket client must make ttyd start tmux and Claude Code, tmux must have loaded the `mobile_tabs` configuration, and `docker stop` must end the container within 20 s with exit code 0 and no `ERROR`/`FATAL` in the log.
+
+A new MCP tool needs a call and a check in `test_mcp()` (and the tool name in the expected list), plus data in the mock if it calls Home Assistant. A new option that changes the start can be turned on in `ADDON_OPTIONS` of the mock.
 
 ## Base image and Alpine version
 
@@ -147,6 +188,7 @@ Claude Code is a general tool that runs as root, so the profile allows all files
 - **Language:** code, README, changelog, commits and the issues created by the workflow in English (issues since 2026-10-09). Replies to the maintainer in German, in plain language.
 - **Workflow:**
   - One PR per topic.
+  - Pull requests of "Prepare update PR" (label `prepared-update`) are reviewed and merged by hand like any other; see "Prepared update PRs".
   - Pull requests that change `addon/` or `.github/` are test-built for `amd64` and `aarch64` by the workflow "Test build" on their own.
   - Before merging a change to the update workflow, the base image or the npm majors, also run the Action by hand on the PR branch (Run workflow → choose the branch). That run never pushes and never changes issues; its step summary shows what it would release and which issues it would open or close.
   - After merging, run it on `main` once, so the release has the current package list.

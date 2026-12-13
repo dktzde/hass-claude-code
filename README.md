@@ -91,7 +91,7 @@ Every Saturday at 05:47 UTC (07:47 CEST / 06:47 CET), the GitHub Action [`update
 1. Checks for a new Claude Code release.
 2. Regenerates the docs from the upstream Home Assistant repositories.
 3. Updates the npm dependencies within their major versions.
-4. Test-builds the app for `amd64` and `aarch64` (each on a GitHub runner of that architecture), reads the installed package versions and checks that the MCP server answers.
+4. Test-builds the app for `amd64` and `aarch64` (each on a GitHub runner of that architecture), reads the installed package versions, runs every MCP tool against a mock Home Assistant and starts the app like the Supervisor does (s6, ttyd, tmux, Claude Code, stop).
 5. If anything changed and both test builds passed, updates the pins, bumps the app version, writes the changelog and pushes.
 
 Home Assistant then offers a normal app update. The changelog marks these updates as **Automated update** and lists what changed. If nothing changed, nothing is released.
@@ -104,7 +104,9 @@ Some updates stay a manual decision because they can need code changes. The same
 - A new version of the base image `ghcr.io/hassio-addons/base`, or support of the installed Alpine version ending soon. The issue shows until when the installed Alpine version gets updates for its main and its community repository, plus the support end of Python and Node.js, with dates from [endoflife.date](https://endoflife.date)
 - New major versions of npm dependencies. npm publishes no end-of-support dates, so for each package the issue shows whether its installed line still gets updates and when it got the last one
 
-[`MAINTENANCE.md`](MAINTENANCE.md) has the checklists for these two updates and the pitfalls of earlier ones. A run started by hand on a branch other than `main` is a test run: it builds and checks the image, but never publishes anything and never changes issues.
+For the base image and the npm majors, the Action [`prepare-update.yml`](.github/workflows/prepare-update.yml) then prepares a pull request on its own: it makes the change with a new app version and changelog entry, builds and tests the app for both architectures, compares it with the current version (MCP tools, docs search, app start, versions, packages), rates the risk in the pull request text and asks CodeRabbit for a review. Nothing is merged automatically: I review each of these pull requests and merge it by hand.
+
+[`MAINTENANCE.md`](MAINTENANCE.md) has the checklists for these two updates, the pitfalls of earlier ones and how the prepared pull requests work. A run started by hand on a branch other than `main` is a test run: it builds and checks the image, but never publishes anything and never changes issues.
 
 If a run fails, the Action opens the issue "Update add-on failed" with a link to the log, comments on it for each further failure and closes it after the next successful run. A failed run never publishes anything, so the app on your device is not affected.
 
