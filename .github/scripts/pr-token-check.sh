@@ -35,11 +35,14 @@ out use_token=true
 
 expires=$(grep -i '^github-authentication-token-expiration:' <<< "$headers" | cut -d' ' -f2 | tr -d '\r' || true)
 if [ -z "$expires" ]; then
+  echo "::notice title=PREPARED_PR_TOKEN::works, no expiry date"
   echo "PREPARED_PR_TOKEN works and has no expiry date." >> "${GITHUB_STEP_SUMMARY:-/dev/stderr}"
   sync_issue "$title" "" "The token works and has no expiry date."
   exit 0
 fi
 left=$(days_left "$expires")
+# Also as a notice: annotations can be read through the API, the summary not
+echo "::notice title=PREPARED_PR_TOKEN::works, expires on $expires ($left days left)"
 echo "PREPARED_PR_TOKEN works, expires on $expires ($left days left)." >> "${GITHUB_STEP_SUMMARY:-/dev/stderr}"
 if [ "$left" -le "$notice_days" ]; then
   sync_issue "$title" "The secret \`PREPARED_PR_TOKEN\`, with which \"Prepare update PR\" opens pull requests as you (so that CodeRabbit and \"Test build\" handle them like any other), expires on **$expires** ($left days left). After that, pull requests are opened as github-actions[bot] again.
