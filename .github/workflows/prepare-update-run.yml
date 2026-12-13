@@ -1,0 +1,301 @@
+name: Prepare update PR for one issue
+
+# Called by prepare-update.yml for each issue (.github/scripts/prepare-update.py
+# does the work):
+#
+# 1. plan: reads the issue, looks up the current versions (npm registry, base
+#    image releases) and the pull requests of earlier runs, changes the files
+#    on a new branch and commits: one commit per update, one release commit
+#    with a new minor version and changelog entry.
+# 2. test (amd64 and aarch64, native runners): builds main and the update,
+#    runs check-image.sh and apparmor-test.sh on the update, and addon-test.py
+#    on both (every MCP tool against a mock Home Assistant, the add-on start
+#    with s6, ttyd, tmux and Claude Code, docker stop), keeping what they saw.
+# 3. pull-request: compares main and the update, rates the risk and writes the
+#    PR text; opens the PR (a draft if a test failed), closes PRs it replaces
+#    and sets a commit status with the result.
+# 4. coderabbit: asks CodeRabbit for a review, 70 minutes after the last pull
+#    request of the owner at the earliest, and notes the outcome in the PR.
+#
+# In a test run (dry_run) the PR text only goes to the step summary: nothing
+# is pushed, and no PR, issue or status is changed.
+
+on:
+  workflow_call:
+    inputs:
+      issue:
+        type: number
+        required: true
+      dry_run:
+        type: boolean
+        required: true
+      force:
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: read
+      pull-requests: read
+    outputs:
+      action: ${{ steps.plan.outputs.action }}
+      base_sha: ${{ steps.plan.outputs.base_sha }}
+    env:
+      GH_REPO: ${{ github.repository }}
+      GH_TOKEN: ${{ github.token }}
+      ISSUE: ${{ inputs.issue }}
+      FORCE: ${{ inputs.force }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      # main for a real run; for a test run the branch or pull request, whose
+      # add-on files are the same as on main
+      - uses: actions/checkout@v7
+
+      - name: Plan
+        id: plan
+        run: |
+          args=()
+          if [ "$FORCE" = true ]; then args+=(--force); fi
+          python3 -I .github/scripts/prepare-update.py plan "$ISSUE" "$RUNNER_TEMP/prepare" "${args[@]}"
+
+      - name: Change the files and commit
+        if: steps.plan.outputs.action == 'prepare'
+        run: python3 -I .github/scripts/prepare-update.py apply "$RUNNER_TEMP/prepare" "$RUN_URL"
+
+      - name: Keep the plan and the commits for the next jobs
+        if: steps.plan.outputs.action == 'prepare'
+        uses: actions/upload-artifact@v7
+        with:
+          name: update-${{ inputs.issue }}-prepare
+          path: ${{ runner.temp }}/prepare
+          retention-days: 14
+          if-no-files-found: error
+
+  test:
+    name: test (${{ matrix.arch }})
+    needs: plan
+    if: needs.plan.outputs.action == 'prepare'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            platform: linux/amd64
+            runner: ubuntu-24.04
+          - arch: aarch64
+            platform: linux/arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    env:
+      PLATFORM: ${{ matrix.platform }}
+      ARCH: ${{ matrix.arch }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.plan.outputs.base_sha }}
+
+      - name: Download the plan and the commits
+        uses: actions/download-artifact@v8
+        with:
+          name: update-${{ inputs.issue }}-prepare
+          path: ${{ runner.temp }}/prepare
+
+      - name: Prepare the result folder
+        run: |
+          echo "RESULTS=$RUNNER_TEMP/results/$ARCH" >> "$GITHUB_ENV"
+          mkdir -p "$RUNNER_TEMP/results/$ARCH"
+
+      - name: Build main (for the comparison)
+        id: build_before
+        continue-on-error: true
+        run: docker buildx build addon --pull --platform "$PLATFORM" --load --progress plain -t before:local 2>&1 | tee "$RESULTS/before-build.log"
+
+      - name: Apply the update
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git am "$RUNNER_TEMP/prepare/update.patch"
+          git log --oneline -5
+
+      - name: Build the update
+        id: build_after
+        continue-on-error: true
+        run: docker buildx build addon --pull --platform "$PLATFORM" --load --progress plain -t after:local 2>&1 | tee "$RESULTS/after-build.log"
+
+      - name: Check the image of the update
+        id: check
+        if: steps.build_after.outcome == 'success'
+        continue-on-error: true
+        run: bash .github/scripts/check-image.sh after:local
+
+      - name: Test the AppArmor profile with the update
+        id: apparmor
+        if: steps.build_after.outcome == 'success'
+        continue-on-error: true
+        run: bash .github/scripts/apparmor-test.sh after:local
+
+      - name: Record what main does
+        if: steps.build_before.outcome == 'success'
+        run: python3 -I .github/scripts/addon-test.py before:local --facts "$RESULTS/before" --no-fail
+
+      - name: Record what the update does
+        if: steps.build_after.outcome == 'success'
+        run: python3 -I .github/scripts/addon-test.py after:local --facts "$RESULTS/after" --no-fail
+
+      - name: Record the outcome of the steps
+        if: ${{ !cancelled() }}
+        env:
+          BUILD_BEFORE: ${{ steps.build_before.outcome }}
+          BUILD_AFTER: ${{ steps.build_after.outcome }}
+          CHECK: ${{ steps.check.outcome }}
+          APPARMOR: ${{ steps.apparmor.outcome }}
+        run: |
+          jq -n --arg arch "$ARCH" --arg build_before "$BUILD_BEFORE" --arg build_after "$BUILD_AFTER" \
+            --arg check "$CHECK" --arg apparmor "$APPARMOR" \
+            '{arch: $arch, build_before: $build_before, build_after: $build_after, check: $check, apparmor: $apparmor}' \
+            > "$RESULTS/outcome.json"
+          cat "$RESULTS/outcome.json"
+
+      - name: Keep the results
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: update-${{ inputs.issue }}-results-${{ matrix.arch }}
+          path: ${{ runner.temp }}/results/${{ matrix.arch }}
+          retention-days: 14
+
+  pull-request:
+    needs: [plan, test]
+    if: ${{ !cancelled() && needs.plan.outputs.action == 'prepare' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: write
+      statuses: write
+    outputs:
+      number: ${{ steps.open.outputs.number }}
+      draft: ${{ steps.report.outputs.failed }}
+    env:
+      GH_REPO: ${{ github.repository }}
+      GH_TOKEN: ${{ github.token }}
+      DRY_RUN: ${{ inputs.dry_run }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.plan.outputs.base_sha }}
+
+      - name: Download the plan and the commits
+        uses: actions/download-artifact@v8
+        with:
+          name: update-${{ inputs.issue }}-prepare
+          path: ${{ runner.temp }}/prepare
+
+      - name: Download the test results
+        # A test job that broke off has none; the report then rates it as failed
+        continue-on-error: true
+        uses: actions/download-artifact@v8
+        with:
+          pattern: update-${{ inputs.issue }}-results-*
+          path: ${{ runner.temp }}/results
+
+      - name: Compare and rate the risk
+        id: report
+        run: python3 -I .github/scripts/prepare-update.py report "$RUNNER_TEMP/prepare" "$RUNNER_TEMP/results" "$RUN_URL"
+
+      - name: Open the pull request
+        id: open
+        if: ${{ !inputs.dry_run }}
+        env:
+          FAILED: ${{ steps.report.outputs.failed }}
+          LEVEL: ${{ steps.report.outputs.level }}
+          CHECKS: ${{ steps.report.outputs.checks }}
+        run: |
+          plan=$RUNNER_TEMP/prepare/plan.json
+          branch=$(jq -r .branch "$plan")
+          title=$(jq -r .title "$plan")
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git am -q "$RUNNER_TEMP/prepare/update.patch"
+          # Another run may have opened it in the meantime
+          open=$(gh pr list --state open --head "$branch" --json number --jq '.[0].number // empty')
+          superseded=$(jq -r '.supersede[]' "$plan")
+          if [ -n "$open" ] && ! grep -qx "$open" <<< "$superseded"; then
+            echo "#$open is open for $branch already; nothing to do." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          gh label create prepared-update --color 0e8a16 --description "Pull request prepared by the Action \"Prepare update PR\"" 2> /dev/null || true
+          gh label create superseded --color cfd3d7 --description "Replaced by a newer pull request" 2> /dev/null || true
+          # A PR on the same branch (conflicts with main) is closed first, its branch replaced
+          for number in $superseded; do
+            if [ "$(gh pr view "$number" --json headRefName --jq .headRefName)" = "$branch" ]; then
+              gh pr edit "$number" --add-label superseded
+              gh pr close "$number" --comment "Prepared again on the current main, because this one has conflicts with it. The new pull request follows in a moment."
+              git push -q origin --delete "$branch" || true
+            fi
+          done
+          git push -q origin "HEAD:refs/heads/$branch"
+          draft=()
+          if [ "$FAILED" = true ]; then draft=(--draft); fi
+          url=$(gh pr create --base main --head "$branch" --title "$title" \
+            --body-file "$RUNNER_TEMP/prepare/body.md" --label prepared-update "${draft[@]}")
+          number=${url##*/}
+          echo "number=$number" >> "$GITHUB_OUTPUT"
+          for old in $superseded; do
+            if [ "$(gh pr view "$old" --json state --jq .state)" = OPEN ]; then
+              gh pr edit "$old" --add-label superseded
+              gh pr close "$old" --delete-branch --comment "Replaced by #$number, which prepares a newer version of this update."
+            fi
+          done
+          state=success
+          if [ "$FAILED" = true ]; then state=failure; fi
+          gh api "repos/$GH_REPO/statuses/$(git rev-parse HEAD)" -f state="$state" -f context="Prepare update PR" \
+            -f target_url="$RUN_URL" -f description="Risk: $LEVEL, end-to-end checks passed: $CHECKS" > /dev/null
+          echo "Opened $url (risk: $LEVEL)" >> "$GITHUB_STEP_SUMMARY"
+
+  coderabbit:
+    needs: pull-request
+    if: ${{ !inputs.dry_run && needs.pull-request.outputs.number != '' && needs.pull-request.outputs.draft != 'true' }}
+    runs-on: ubuntu-latest
+    # One review request at a time; each waits for its 70-minute slot
+    concurrency:
+      group: coderabbit-slot
+      cancel-in-progress: false
+    timeout-minutes: 300
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: write
+    env:
+      GH_REPO: ${{ github.repository }}
+      GH_TOKEN: ${{ github.token }}
+      PR: ${{ needs.pull-request.outputs.number }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Ask CodeRabbit for a review and wait for it
+        run: python3 -I .github/scripts/prepare-update.py coderabbit "$PR"
+
+  failure:
+    # A run on main that could not prepare a PR says so in the issue
+    needs: [plan, test, pull-request]
+    if: ${{ !cancelled() && !inputs.dry_run && (needs.plan.result == 'failure' || needs.pull-request.result == 'failure') }}
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+    env:
+      GH_REPO: ${{ github.repository }}
+      GH_TOKEN: ${{ github.token }}
+      ISSUE: ${{ inputs.issue }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      - name: Comment on the issue
+        run: |
+          gh issue comment "$ISSUE" --body "The Action \"Prepare update PR\" could not prepare a pull request for this issue: [view log]($RUN_URL). It tries again after the next run of \"Update add-on\"; start it by hand with Run workflow."

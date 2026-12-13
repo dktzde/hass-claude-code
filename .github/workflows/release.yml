@@ -37,3 +37,26 @@ jobs:
 
       - name: Publish the release of the current version
         run: bash .github/scripts/release.sh "$GITHUB_SHA"
+
+  update-after-prepared-pr:
+    # A merged pull request of "Prepare update PR" (branch auto/…) is followed
+    # by one run of "Update add-on" on main, as MAINTENANCE.md asks after
+    # every manual update: it refreshes the package list (a new base image
+    # brings other packages) and closes the issue when nothing is left. A
+    # push with GITHUB_TOKEN starts no workflow, a dispatch does.
+    needs: release
+    if: >-
+      github.ref == 'refs/heads/main' && github.event_name == 'push' &&
+      startsWith(github.event.head_commit.message, 'Merge pull request #') &&
+      contains(github.event.head_commit.message, format(' from {0}/auto/', github.repository_owner))
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    env:
+      GH_REPO: ${{ github.repository }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Start "Update add-on" on main
+        run: |
+          gh workflow run update-claude-code.yml --ref main
+          echo "Started \"Update add-on\" on main after the merge of a prepared update." >> "$GITHUB_STEP_SUMMARY"

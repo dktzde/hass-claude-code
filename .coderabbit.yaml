@@ -74,6 +74,9 @@ reviews:
       instructions: >-
         The weekly workflow pushes releases straight to main and the add-on installs from main, so a mistake reaches users at once.
         Runs on other branches must never push to main or change issues.
+        "Prepare update PR" (prepare-update*.yml, prepare-update.py) opens pull requests that the maintainer merges by hand; its test runs
+        (pull requests, branches other than main) must never push, open or close pull requests, comment or set statuses. addon-test.py and
+        mock-supervisor.py run in every test build and the weekly release: they must not be flaky, and every failure must show as a failed check.
 
 chat:
   auto_reply: true
