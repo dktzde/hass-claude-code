@@ -1,3 +1,10 @@
+## 0.21.1
+
+<sub>2026-12-13</sub>
+
+- **Automated update** by the GitHub Action "Update add-on" ([workflow run](https://github.com/dktzde/hass-claude-code/actions/runs/49104695308))
+- Update system packages: `libcrypto3-3.5.9-r2`, `libssl3-3.5.9-r2`
+
 ## 0.21.0
 
 <sub>2026-12-13</sub>

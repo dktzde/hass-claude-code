@@ -74,7 +74,7 @@ ENV TERM="xterm-256color"
 # last CI build), refreshed by the weekly workflow when Alpine ships updates.
 # A new value busts the Docker layer cache; otherwise the Supervisor keeps the
 # versions from the first install forever.
-ARG PACKAGES_STAMP=bef37165e5bb
+ARG PACKAGES_STAMP=56f9ffb121e8
 # hadolint ignore=DL3017,DL3018
 # apk retries after 20 s and 2 min (see the builder stage).
 RUN echo "Packages stamp: ${PACKAGES_STAMP}" && \
