@@ -26,7 +26,7 @@ For the base image and the npm majors, the Action "Prepare update PR" does steps
 When it runs:
 
 - After every successful run of "Update add-on" on `main` (`workflow_run`), for each open issue "New major versions of npm packages" and "Base image: new version or end of support". The issues themselves cannot start it: GitHub starts no workflow for an issue that a workflow opened.
-- By hand: Actions → Prepare update PR → Run workflow, optionally with one issue number, and with "force" to prepare an update again whose PR was closed without merging.
+- By hand: Actions → Prepare update PR → Run workflow, optionally with one issue number, and with "force" to prepare an update again whose PR was closed without merging. With "coderabbit_pr" (and no issue) it only asks CodeRabbit again for an open prepared PR, for example after its review job failed.
 - As a test run for every pull request that changes these files, and for a manual run on another branch: it plans, changes, builds, tests and writes the PR text into the step summary, but pushes nothing and changes no PR, issue or status. If a build or test of the update fails, the test run fails (job `test-run-result`).
 
 What one run does for an issue:

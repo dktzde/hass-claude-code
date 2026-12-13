@@ -30,6 +30,10 @@ on:
         description: "Prepare it again even if a PR for the same update was closed without merging"
         type: boolean
         default: false
+      coderabbit_pr:
+        description: "Only ask CodeRabbit again for this open prepared PR (number), for example after its review job failed"
+        required: false
+        default: ""
   pull_request:
     paths:
       - .github/workflows/prepare-update.yml
@@ -54,6 +58,7 @@ jobs:
       GH_REPO: ${{ github.repository }}
       GH_TOKEN: ${{ github.token }}
       ISSUE: ${{ inputs.issue }}
+      CODERABBIT_PR: ${{ inputs.coderabbit_pr }}
     steps:
       - name: Find the issues
         id: list
@@ -64,7 +69,9 @@ jobs:
           else
             dry_run=false
           fi
-          if [ -n "$ISSUE" ]; then
+          if [ -n "$CODERABBIT_PR" ] && [ -z "$ISSUE" ]; then
+            issues="[]"
+          elif [ -n "$ISSUE" ]; then
             if ! [[ "$ISSUE" =~ ^[0-9]+$ ]]; then
               echo "::error::The issue must be a number, not \"$ISSUE\""
               exit 1
@@ -101,3 +108,35 @@ jobs:
       issue: ${{ matrix.issue }}
       dry_run: ${{ needs.select.outputs.dry_run == 'true' }}
       force: ${{ inputs.force == true }}
+
+  coderabbit:
+    # By hand: ask CodeRabbit again for an open prepared PR, like the job
+    # coderabbit of prepare-update-run.yml does after opening it
+    if: github.event_name == 'workflow_dispatch' && inputs.coderabbit_pr != '' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    concurrency:
+      group: coderabbit-slot
+      cancel-in-progress: false
+    timeout-minutes: 300
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: write
+    env:
+      GH_REPO: ${{ github.repository }}
+      GH_TOKEN: ${{ github.token }}
+      PR: ${{ inputs.coderabbit_pr }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Ask CodeRabbit for a review and wait for it
+        run: |
+          if ! [[ "$PR" =~ ^[0-9]+$ ]]; then
+            echo "::error::coderabbit_pr must be a number, not \"$PR\""
+            exit 1
+          fi
+          if ! gh pr view "$PR" --json state,labels --jq '.state == "OPEN" and any(.labels[]; .name == "prepared-update")' | grep -qx true; then
+            echo "::error::#$PR is no open pull request with the label prepared-update"
+            exit 1
+          fi
+          python3 -I .github/scripts/prepare-update.py coderabbit "$PR"
