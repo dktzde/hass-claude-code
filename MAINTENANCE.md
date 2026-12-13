@@ -51,7 +51,7 @@ Rules it follows:
 
 ### Token for prepared PRs
 
-Optional, but recommended: with the repository secret `PREPARED_PR_TOKEN`, a fine-grained personal access token of the maintainer, the workflow pushes the branch, opens the PR and asks CodeRabbit as the maintainer. CodeRabbit then reviews it like any other PR (it may skip pull requests of bots), and "Test build" runs on it. Commits stay by `github-actions[bot]`. Without the secret, or when it does not work, everything runs with `GITHUB_TOKEN` as before.
+Needed for CodeRabbit: with the repository secret `PREPARED_PR_TOKEN`, a fine-grained personal access token of the maintainer, the workflow pushes the branch, opens the PR and asks CodeRabbit as the maintainer. CodeRabbit then reviews it like any other PR, and "Test build" runs on it. Without the token, CodeRabbit skips the PR: it does not answer `@coderabbitai review` of `github-actions[bot]`, and asked by the maintainer it answers "Review skipped: This PR was authored by a bot without an assigned CodeRabbit review seat" (checked on 2026-12-13 with #94). It does not review merged pull requests either. Commits stay by `github-actions[bot]`. Without the secret, or when it does not work, everything runs with `GITHUB_TOKEN` as before.
 
 Create it:
 
@@ -60,7 +60,7 @@ Create it:
 3. Repository access: Only select repositories → this repository.
 4. Repository permissions: Contents read and write (push the branch), Pull requests read and write (open, edit, comment, close), Issues read and write (labels), Commit statuses read and write (the status "Prepare update PR"). Metadata read-only is added on its own. Nothing else, no Workflows permission: the prepared branches never change `.github/workflows/`.
 5. Generate it and copy it once; then this repository → Settings → Secrets and variables → Actions → New repository secret, name `PREPARED_PR_TOKEN`, value the token.
-6. Actions → Prepare update PR → Run workflow (without inputs): the summary of the job `select` says "PREPARED_PR_TOKEN works, expires on …".
+6. Actions → Prepare update PR → Run workflow (without inputs): the job `select` shows the notice "PREPARED_PR_TOKEN: works, expires on …" (also in its summary).
 
 Expiry: every run of the workflow (at least weekly, after "Update add-on") reads the expiry date GitHub sends with each request of the token (`.github/scripts/pr-token-check.sh`). From 30 days before it, the issue "Token PREPARED_PR_TOKEN expires soon or does not work" is open; a token that no longer works keeps it open too, and the workflow falls back to `GITHUB_TOKEN`. The issue closes on its own once a new token is saved. GitHub also sends an email a few days before a personal access token expires. To renew, use "Regenerate token" on the token page (same settings) and replace the secret.
 
