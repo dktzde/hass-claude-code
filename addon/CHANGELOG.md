@@ -1,3 +1,11 @@
+## 0.21.2
+
+<sub>2026-12-14</sub>
+
+- **Automated update** by the GitHub Action "Update add-on" ([workflow run](https://github.com/dktzde/hass-claude-code/actions/runs/49347635779))
+- Update npm dependencies of the MCP server: `hono@4.13.26`, `minimatch@11.0.13`, `tsx@4.23.16`
+- Update the bundled Home Assistant docs (1 files changed)
+
 ## 0.21.1
 
 <sub>2026-12-13</sub>
