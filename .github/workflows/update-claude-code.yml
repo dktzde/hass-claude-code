@@ -5,8 +5,8 @@ name: Update add-on
 # updates (including Python 3), updates the MCP server's npm dependencies within
 # their major versions and regenerates the bundled Home Assistant docs. Each of
 # these busts its own Docker layer via a pinned value in addon/Dockerfile or the
-# lockfile, since the Supervisor builds with the layer cache. Any change is
-# released as one add-on update, pushed only after the test builds for amd64
+# lockfile, since the Supervisor builds with the layer cache. A new Claude Code
+# version triggers the release; the other updates are bundled into it, pushed only after the test builds for amd64
 # (update job) and aarch64 (test-arm job) passed. As issues it reports what
 # stays manual: new commits in upstream and the YangXu1990uiuc fork, a new
 # base image, and new major versions of npm dependencies. A successful run on
@@ -175,9 +175,9 @@ jobs:
 
       - name: Bump version, changelog and commit
         id: commit
-        if: >-
-          steps.claude.outputs.update == 'true' || steps.docs.outputs.update == 'true' ||
-          steps.packages.outputs.update == 'true' || steps.npm.outputs.update == 'true'
+        # Release only for a new Claude Code version; docs, Alpine package and
+        # npm updates wait and ship with the next Claude Code release.
+        if: steps.claude.outputs.update == 'true'
         env:
           CLAUDE_UPDATE: ${{ steps.claude.outputs.update }}
           CLAUDE: ${{ steps.claude.outputs.version }}
