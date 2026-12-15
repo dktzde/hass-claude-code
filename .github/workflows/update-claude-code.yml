@@ -5,8 +5,8 @@ name: Update add-on
 # updates (including Python 3), updates the MCP server's npm dependencies within
 # their major versions and regenerates the bundled Home Assistant docs. Each of
 # these busts its own Docker layer via a pinned value in addon/Dockerfile or the
-# lockfile, since the Supervisor builds with the layer cache. Any change is
-# released as one add-on update, pushed only after the test builds for amd64
+# lockfile, since the Supervisor builds with the layer cache. A new Claude Code
+# version triggers the release; the other updates are bundled into it, pushed only after the test builds for amd64
 # (update job) and aarch64 (test-arm job) passed. As issues it reports what
 # stays manual: new commits in upstream and the YangXu1990uiuc fork, a new
 # base image, and new major versions of npm dependencies. A successful run on
@@ -167,6 +167,12 @@ jobs:
             list=${list%, }
             if [ "${#new[@]}" -gt 10 ]; then list="$list and $(( ${#new[@]} - 10 )) more"; fi
           fi
+          # Any Alpine, Python or Node.js version changed (e.g. after a base image
+          # update): release anyway, the base image report reads packages.txt
+          runtime() { grep -E '^(alpine-release|python3|nodejs)-[0-9]' "$1" || true; }
+          runtime=false
+          [ "$(runtime addon/packages.txt)" = "$(runtime "$RUNNER_TEMP/packages.txt")" ] || runtime=true
+          echo "runtime=$runtime" >> "$GITHUB_OUTPUT"
           mv "$RUNNER_TEMP/packages.txt" addon/packages.txt
           stamp=$(sha256sum addon/packages.txt | cut -c1-12)
           sed -i "s/^ARG PACKAGES_STAMP=.*/ARG PACKAGES_STAMP=$stamp/" addon/Dockerfile
@@ -175,9 +181,10 @@ jobs:
 
       - name: Bump version, changelog and commit
         id: commit
-        if: >-
-          steps.claude.outputs.update == 'true' || steps.docs.outputs.update == 'true' ||
-          steps.packages.outputs.update == 'true' || steps.npm.outputs.update == 'true'
+        # Release only for a new Claude Code version or a changed runtime
+        # (Alpine, Python, Node.js); other docs, package and npm updates wait
+        # and ship with the next release.
+        if: steps.claude.outputs.update == 'true' || steps.packages.outputs.runtime == 'true'
         env:
           CLAUDE_UPDATE: ${{ steps.claude.outputs.update }}
           CLAUDE: ${{ steps.claude.outputs.version }}
