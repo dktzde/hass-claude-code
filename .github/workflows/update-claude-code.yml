@@ -167,6 +167,12 @@ jobs:
             list=${list%, }
             if [ "${#new[@]}" -gt 10 ]; then list="$list and $(( ${#new[@]} - 10 )) more"; fi
           fi
+          # Alpine, Python or Node.js version changed (e.g. after a base image
+          # update): release anyway, the base image report reads packages.txt
+          runtime() { grep -oP '^(alpine-release-[0-9]+\.[0-9]+|python3-[0-9]+\.[0-9]+|nodejs-[0-9]+)' "$1" || true; }
+          runtime=false
+          [ "$(runtime addon/packages.txt)" = "$(runtime "$RUNNER_TEMP/packages.txt")" ] || runtime=true
+          echo "runtime=$runtime" >> "$GITHUB_OUTPUT"
           mv "$RUNNER_TEMP/packages.txt" addon/packages.txt
           stamp=$(sha256sum addon/packages.txt | cut -c1-12)
           sed -i "s/^ARG PACKAGES_STAMP=.*/ARG PACKAGES_STAMP=$stamp/" addon/Dockerfile
@@ -175,9 +181,10 @@ jobs:
 
       - name: Bump version, changelog and commit
         id: commit
-        # Release only for a new Claude Code version; docs, Alpine package and
-        # npm updates wait and ship with the next Claude Code release.
-        if: steps.claude.outputs.update == 'true'
+        # Release only for a new Claude Code version or a changed runtime
+        # (Alpine, Python, Node.js); other docs, package and npm updates wait
+        # and ship with the next release.
+        if: steps.claude.outputs.update == 'true' || steps.packages.outputs.runtime == 'true'
         env:
           CLAUDE_UPDATE: ${{ steps.claude.outputs.update }}
           CLAUDE: ${{ steps.claude.outputs.version }}
