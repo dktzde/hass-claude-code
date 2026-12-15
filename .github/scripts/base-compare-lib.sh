@@ -57,10 +57,15 @@ official_since() {
   done < <(gh api "repos/home-assistant/docker-base/commits?path=.github/workflows/builder.yml&per_page=30" \
              --jq '.[] | "\(.sha) \(.commit.committer.date)"' 2>/dev/null)
   [ -n "$added" ] || return 0
+  # A failed request gives empty (unknown); only a successful one without a
+  # matching release falls back to the commit date
   release=$(gh api "repos/home-assistant/docker-base/releases?per_page=100" \
     --jq "[.[] | select((.draft | not) and .published_at >= \"$added\")] | sort_by(.published_at) | first
-          | if . then \"\(.published_at[0:10]) (\(.tag_name))\" else empty end" 2>/dev/null || true)
-  echo "${release:-${added%%T*} (added, no release yet)}"
+          | if . then \"\(.published_at[0:10]) (\(.tag_name))\" else \"none\" end" 2>/dev/null) || return 0
+  case $release in
+    none) echo "${added%%T*} (added, no release yet)" ;;
+    *) echo "$release" ;;
+  esac
 }
 
 # image_alpine IMAGE: /etc/alpine-release of an image, empty without docker
