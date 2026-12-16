@@ -33,7 +33,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 NPM_TITLE = "New major versions of npm packages"
-BASE_TITLE = "Base image: new version or end of support"
+BASE_TITLE = "Base image:"  # prefix: "… new version" or "… end of support"
 LABEL = "prepared-update"
 SUPERSEDED = "superseded"
 MCP = Path("addon/mcp-server")
@@ -405,7 +405,7 @@ def cmd_plan(args):
         plan_npm(issue["body"] or "", plan)
         if not plan["updates"] and not plan["reason"]:
             plan["reason"] = "No package in the issue needs a new major version any more."
-    elif issue["title"] == BASE_TITLE:
+    elif issue["title"].startswith(BASE_TITLE):
         plan["kind"] = "base"
         plan_base(plan)
     else:

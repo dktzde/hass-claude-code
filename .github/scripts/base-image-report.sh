@@ -136,6 +136,10 @@ if [ "$newer" = false ] && [ "${#alerts[@]}" -eq 0 ] && [ "$only_official" = fal
   exit 0
 fi
 
+# Issue title for this case (read by the workflow); a new image fixes an ending support too
+if [ "$newer" = true ] || [ "${#alerts[@]}" -eq 0 ]; then title="Base image: new version"; else title="Base image: end of support"; fi
+if [ -n "${BASE_TITLE_FILE:-}" ]; then printf '%s\n' "$title" > "$BASE_TITLE_FILE"; fi
+
 reason=""
 waiting=""
 if [ "$newer" = true ]; then

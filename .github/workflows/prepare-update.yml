@@ -78,7 +78,7 @@ jobs:
           else
             issues=$(gh issue list --state open --limit 100 --json number,title --jq '[.[]
               | select(.title == "New major versions of npm packages"
-                       or .title == "Base image: new version or end of support") | .number] | sort')
+                       or (.title | startswith("Base image:"))) | .number] | sort')
           fi
           { echo "issues=$issues"; echo "dry_run=$dry_run"; } >> "$GITHUB_OUTPUT"
           echo "Issues: $issues; test run: $dry_run" >> "$GITHUB_STEP_SUMMARY"
