@@ -4,6 +4,7 @@
 # Needs gh (GH_TOKEN), curl and jq; NOTICE_DAYS_MAIN/COMMUNITY can be overridden.
 set -euo pipefail
 source "$(dirname "$0")/support-lib.sh"
+source "$(dirname "$0")/base-compare-lib.sh"
 notice_main=${NOTICE_DAYS_MAIN:-90}
 # Community: only 2 days ahead. Its end is mostly an estimate (next Alpine
 # release), and there is nothing to do before a new base image is out, which
@@ -72,6 +73,47 @@ else
   community_line="unknown"
 fi
 
+# --- Base images compared (information only, nothing switches) ---
+# Which image offers the newest Alpine first: the community image in use, or
+# the official ghcr.io/home-assistant/base. "unknown" when a lookup fails.
+newest=$(jq -r '[.[]?.cycle | select(test("^[0-9]+\\.[0-9]+$"))] | sort_by(split(".") | map(tonumber)) | last // empty' \
+           <<< "$alpine_json" 2>/dev/null || true)
+has_newest() { # ALPINE_CYCLE: yes/no/unknown
+  if [ -z "$1" ] || [ -z "$newest" ]; then echo unknown
+  elif [ "$1" = "$newest" ]; then echo "**yes**"
+  else echo no; fi
+}
+c_alpine=$(community_alpine "v$latest")
+c_cycle=$(grep -oP '^[0-9]+\.[0-9]+' <<< "$c_alpine" || true)
+c_has=$(has_newest "$c_cycle")
+c_since="–"
+if [ "$c_has" = "**yes**" ]; then c_since=$(community_since "$newest"); c_since=${c_since:-unknown}; fi
+o_release=$(gh release view --repo home-assistant/docker-base --json tagName --jq .tagName 2>/dev/null || true)
+o_cycles=$(official_cycles)
+o_cycle=$(tail -1 <<< "$o_cycles")
+o_alpine=""
+if [ -n "$o_cycle" ]; then
+  o_alpine=$(image_alpine "ghcr.io/home-assistant/base:$o_cycle")
+  o_alpine=${o_alpine:-$o_cycle}
+fi
+o_has=unknown
+if [ -n "$o_cycles" ] && [ -n "$newest" ]; then
+  if grep -qxF "$newest" <<< "$o_cycles"; then o_has="**yes**"; else o_has=no; fi
+fi
+o_since="–"
+if [ "$o_has" = "**yes**" ]; then o_since=$(official_since "$newest"); o_since=${o_since:-unknown}; fi
+o_tags=$(paste -sd, <<< "$o_cycles" | sed 's/,/, /g')
+# Worth an issue on its own: only the official image has an Alpine version
+# newer than the installed one (the community image would open it anyway)
+only_official=false
+if [ "$o_has" = "**yes**" ] && [ "$c_has" = no ] && [ "$newest" != "$alpine" ]; then
+  only_official=true
+fi
+compare_table="| Image | Latest | Alpine | Has Alpine ${newest:-?} (newest) | Available since |
+|---|---|---|---|---|
+| [\`ghcr.io/hassio-addons/base\`](https://github.com/hassio-addons/app-base) (in use) | \`$latest\` | \`${c_alpine:-unknown}\` | $c_has | $c_since |
+| [\`ghcr.io/home-assistant/base\`](https://github.com/home-assistant/docker-base) (official) | \`${o_cycle:-unknown}\` (release \`${o_release:-unknown}\`; tags ${o_tags:-unknown}) | \`${o_alpine:-unknown}\` | $o_has | $o_since |"
+
 runtime_line() { # PRODUCT CYCLE LABEL
   local eol
   [ -n "$2" ] || return 0
@@ -85,10 +127,12 @@ if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
     echo "### Base image"
     echo "Installed $current (Alpine $alpine), newer available: $newer"
     echo "Alpine $alpine main until ${main_eol:-?}, community until ${community_eol:-?}"
+    echo
+    echo "$compare_table"
   } >> "$GITHUB_STEP_SUMMARY"
 fi
 
-if [ "$newer" = false ] && [ "${#alerts[@]}" -eq 0 ]; then
+if [ "$newer" = false ] && [ "${#alerts[@]}" -eq 0 ] && [ "$only_official" = false ]; then
   exit 0
 fi
 
@@ -98,6 +142,9 @@ if [ "$newer" = true ]; then
   reason="There is a new version of the base image."
 else
   waiting="There is no newer base image yet. This issue is updated every week and shows the new version as soon as one comes out."
+fi
+if [ "$only_official" = true ]; then
+  reason="${reason:+$reason }Only the official image ghcr.io/home-assistant/base has Alpine $newest so far (information only, nothing switches)."
 fi
 if [ "${#alerts[@]}" -gt 0 ]; then
   reason="${reason:+$reason }Support of the installed Alpine version ends soon or has ended ($(IFS=,; echo "${alerts[*]}" | sed 's/,/, /g'))."
@@ -110,6 +157,12 @@ $reason
 
 - Installed: \`$current\` (Alpine \`$alpine\`)
 $latest_line
+
+## Base images compared
+
+$compare_table
+
+Shows which image offers the newest Alpine version (from [endoflife.date](https://endoflife.date/alpine-linux)) first. Information only: the add-on keeps \`ghcr.io/hassio-addons/base\`, nothing switches automatically.
 
 ## Support of the installed version
 

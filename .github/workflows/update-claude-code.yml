@@ -378,6 +378,8 @@ jobs:
           title="Base image: new version or end of support"
           # Assigned first so a failing script stops the step instead of closing the issue
           body=$(bash .github/scripts/base-image-report.sh)
+          # Test runs show the issue text in the log instead of writing it
+          if issues_dry_run; then printf '%s\n' "${body:-(empty: the issue would be closed)}"; fi
           # Carry on an open issue with an earlier title instead of opening a new one
           retitle_issue "$title" "Neues Basis-Image hassio-addons/base verfügbar" "Basis-Image: neue Version oder Support-Ende"
           sync_issue "$title" "$body" "The base image is up to date and still supported."
