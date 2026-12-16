@@ -1,3 +1,11 @@
+## 0.21.3
+
+<sub>2026-12-16</sub>
+
+- **Automated update** by the GitHub Action "Update add-on" ([workflow run](https://github.com/dktzde/hass-claude-code/actions/runs/49727573267))
+- Update Claude Code to 2.1.348
+- Update npm dependencies of the MCP server: `@hono/node-server@2.1.12`, `glob@15.0.5`, `hono@4.13.27`, `path-scurry@4.1.2`
+
 ## 0.21.2
 
 <sub>2026-12-14</sub>
