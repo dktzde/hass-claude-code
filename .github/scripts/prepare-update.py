@@ -1177,27 +1177,31 @@ def set_coderabbit_note(pr, text):
     print(text)
 
 
-def coderabbit_finding_count(review, inline_comments):
-    """Number of findings in a CodeRabbit review. Not every finding becomes a
-    review comment of its own: comments outside the diff and "additional
-    comments" appear only in the review body. Newer bodies end every finding
-    with an HTML marker; older ones name the count in the text. The inline
-    comment count is the last fallback only."""
-    body = review.get("body") or ""
-    marked = len(CR_FINDING.findall(body))
+def coderabbit_finding_count(body):
+    """Number of findings named in a CodeRabbit review body, or None when the
+    body has none so that the caller fetches the review comments. Not every
+    finding becomes a review comment of its own: comments outside the diff and
+    "additional comments" appear only in the review body. Newer bodies end
+    every finding with an HTML marker (counted once per marker); older ones
+    name the count in the text."""
+    body = body or ""
+    marked = len(set(CR_FINDING.findall(body)))
     if marked:
         return marked
     match = re.search(r"Actionable comments posted:\s*(\d+)", body, re.I)
     if match:
         return int(match.group(1))
-    named = [int(n) for n in re.findall(r"(\d+)\s+(?:actionable comments?|additional findings?)", body, re.I)]
-    named += [int(n) for n in re.findall(r"additional findings?\s*\((\d+)\)", body, re.I)]
+    named = [int(n) for n in re.findall(r"(\d+)\s+actionable comments?", body, re.I)]
+    for match in re.finditer(r"(?:(\d+)\s+)?additional findings?(?:\s*\((\d+)\))?", body, re.I):
+        value = match.group(1) or match.group(2)
+        if value:
+            named.append(int(value))
     if named:
         return sum(named)
-    badges = re.findall(r"</sub>\s*·\s*(\d+)\s*</summary>", body, re.I)
+    badges = [int(n) for n in re.findall(r"</sub>\s*·\s*(\d+)\s*</summary>", body, re.I)]
     if badges:
-        return sum(int(n) for n in badges)
-    return inline_comments
+        return sum(badges)
+    return None
 
 
 def cmd_coderabbit(args):
@@ -1237,8 +1241,11 @@ def cmd_coderabbit(args):
                    and (r.get("body") or "").strip()]
         if reviews:
             review = reviews[-1]
-            inline = gh_json(["api", f"repos/{repo}/pulls/{pr}/reviews/{review['id']}/comments?per_page=100"]) or []
-            count = coderabbit_finding_count(review, len(inline))
+            count = coderabbit_finding_count(review.get("body"))
+            if count is None:
+                inline = gh_json(["api", f"repos/{repo}/pulls/{pr}/reviews/{review['id']}/comments"
+                                         "?per_page=100"]) or []
+                count = len(inline)
             text = (f"CodeRabbit reviewed this PR: **{count} comment{'s' if count != 1 else ''}** "
                     f"([review]({review.get('html_url')})).") if count else \
                 f"CodeRabbit reviewed this PR: no comments ([review]({review.get('html_url')}))."
