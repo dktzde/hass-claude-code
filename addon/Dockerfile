@@ -41,7 +41,7 @@ COPY mcp-server/ ./mcp-server/
 # after the dependency install so a docs change does not re-resolve npm deps.
 ARG DOCS_REPO=https://github.com/dktzde/hass-claude-code.git
 ARG DOCS_REF=main
-ARG DOCS_STAMP=d47011e60bdf754aa5dc0be66b2f64f668ab7367
+ARG DOCS_STAMP=801ae52330b388b082c1d7b211f2f408db0b4136
 RUN echo "Docs stamp: ${DOCS_STAMP}" && \
     git clone --depth 1 --branch "${DOCS_REF}" "${DOCS_REPO}" /tmp/repo && \
     cp -r /tmp/repo/docs /build/docs && \
@@ -74,7 +74,7 @@ ENV TERM="xterm-256color"
 # last CI build), refreshed by the weekly workflow when Alpine ships updates.
 # A new value busts the Docker layer cache; otherwise the Supervisor keeps the
 # versions from the first install forever.
-ARG PACKAGES_STAMP=3afecf349a7a
+ARG PACKAGES_STAMP=2871cbf44f7a
 # hadolint ignore=DL3017,DL3018
 # apk retries after 20 s and 2 min (see the builder stage).
 RUN echo "Packages stamp: ${PACKAGES_STAMP}" && \

@@ -2,8 +2,9 @@
 
 ## Latest update
 
-### Modified (1 files)
-- configuration/helpers.md differ
+### Modified (2 files)
+- configuration.md differ
+- organizing/categories.md differ
 
 ### Removed (1 files)
 - CHANGELOG.md

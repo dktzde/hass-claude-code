@@ -1,3 +1,11 @@
+## 0.22.1
+
+<sub>2026-12-19</sub>
+
+- **Automated update** by the GitHub Action "Update add-on" ([workflow run](https://github.com/dktzde/hass-claude-code/actions/runs/50503127194))
+- Update system packages: `ada-libs-4.1.1-r0`, `alpine-baselayout-3.8.0-r0`, `alpine-baselayout-data-3.8.0-r0`, `alpine-release-3.25.1-r0`, `bash-5.3.9-r2`, `busybox-1.38.0-r13`, `busybox-binsh-1.38.0-r13`, `curl-8.24.0-r0`, `git-2.56.1-r0`, `git-init-template-2.56.1-r0` and 29 more
+- Update the bundled Home Assistant docs (2 files changed)
+
 ## 0.22.0
 
 <sub>2026-12-19</sub>
