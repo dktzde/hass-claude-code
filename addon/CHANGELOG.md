@@ -1,3 +1,10 @@
+## 0.23.0
+
+<sub>2026-12-19</sub>
+
+- **Automated update** by the GitHub Action "Prepare update PR" ([workflow run](https://github.com/dktzde/hass-claude-code/actions/runs/50503570959)), merged after review
+- Update the development tool `@types/node` of the MCP server to version 26 (was 24)
+
 ## 0.22.1
 
 <sub>2026-12-19</sub>
