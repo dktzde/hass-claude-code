@@ -5,7 +5,7 @@
 # Use the same Alpine version as the HA base image (see MAINTENANCE.md in the
 # repository root), so the builder installs the npm packages for the same libc
 # (musl) and Node.js major that run them in the add-on.
-FROM alpine:3.24 AS mcp-builder
+FROM alpine:3.25 AS mcp-builder
 
 # Pin the pnpm major version — pnpm 11 removed support for the "pnpm" field in
 # package.json and renamed the build-script allowlist to allowBuilds in
@@ -63,7 +63,7 @@ RUN cd mcp-server && pnpm prune --prod
 # The base image is set here and nowhere else (there is no build.yaml). It is a
 # fixed FROM, not ARG BUILD_FROM: a Supervisor before 2026.04.0 passes its own
 # BUILD_FROM when there is no build.yaml, which would override an ARG default.
-FROM ghcr.io/hassio-addons/base:21.1.1
+FROM ghcr.io/hassio-addons/base:22.0.0
 
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 
