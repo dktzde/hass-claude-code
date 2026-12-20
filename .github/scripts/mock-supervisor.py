@@ -112,6 +112,7 @@ ADDON_OPTIONS = {
     "mobile_tab_status": True,
     "mobile_scroll": True,
     "disable_mouse": False,
+    "agent_view": False,
     "additional_packages": [],
 }
 

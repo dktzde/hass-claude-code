@@ -63,6 +63,14 @@ configuration:
       Claude Code stops capturing the mouse, so text can be selected and
       copied with a finger on a phone. Mouse wheel scrolling and clicks inside
       Claude Code stop working. Takes effect after a restart.
+  agent_view:
+    name: Agent view
+    description: >-
+      Claude Code's agent view: the left arrow on an empty prompt moves the
+      session to the background and lists all background sessions (also
+      /background and claude agents). Off keeps every session in its own
+      terminal or tab and starts no background service. Takes effect after a
+      restart.
   additional_packages:
     name: Additional packages
     description: >-

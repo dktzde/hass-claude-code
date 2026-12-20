@@ -34,6 +34,7 @@ if [[ -n "${base_url}" ]]; then
     fi
 fi
 disable_mouse=$(bashio::config 'disable_mouse')
+agent_view=$(bashio::config 'agent_view')
 # Off only when set to false on purpose; a missing value counts as on
 protect_internal_files=true
 if [[ "$(bashio::config 'protect_internal_files')" == "false" ]]; then
@@ -115,6 +116,12 @@ printf '%s' "/opt/docs" > /var/run/s6/container_environment/DOCS_PATH
     # only way to select and copy text with a finger on a phone
     if [[ "${disable_mouse}" == "true" ]]; then
         echo "export CLAUDE_CODE_DISABLE_MOUSE=1"
+    fi
+    # Option agent_view: off unless set to true. Agent view moves a session
+    # out of its tmux tab into a background service (left arrow on an empty
+    # prompt), where the tab no longer shows it.
+    if [[ "${agent_view}" != "true" ]]; then
+        echo "export CLAUDE_CODE_DISABLE_AGENT_VIEW=1"
     fi
 } > /etc/profile.d/claude.sh
 if [[ -n "${base_url}" ]]; then
