@@ -72,6 +72,7 @@ Thank you both!
 | `mobile_tab_status` | bool | `false` | Only with `mobile_tabs`: the character between the tab number and the model shows what the session does: `*` works, `_` done and waits for your next message, `!` waits for your answer (permission prompt, question or plan), a space for a new session (also after `/clear`). Set by Claude Code hooks that run next to your own. Off: always `:` |
 | `mobile_scroll` | bool | `true` | On a touch screen, a vertical swipe on the terminal scrolls like a mouse wheel, also inside Claude Code. Taps keep working; devices without a touch screen are not affected |
 | `disable_mouse` | bool | `false` | Claude Code stops capturing the mouse, so a finger can select and copy text on a phone. Mouse wheel scrolling and clicks inside Claude Code stop working |
+| `agent_view` | bool | `false` | Claude Code's [agent view](https://code.claude.com/docs/en/agent-view): the left arrow on an empty prompt moves the session to the background and lists all background sessions (also `/background` and `claude agents`). Off keeps every session in its own tab and starts no background service |
 | `additional_packages` | list | `[]` | Extra Alpine packages, installed on every start (e.g. `vim`) |
 
 ## Updates

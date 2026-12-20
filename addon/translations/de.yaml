@@ -63,6 +63,13 @@ configuration:
       Claude Code fängt die Maus nicht mehr ab, damit sich Text auf dem Handy
       mit dem Finger markieren und kopieren lässt. Mausrad-Scrollen und Klicks
       in Claude Code funktionieren dann nicht mehr. Wirkt nach einem Neustart.
+  agent_view:
+    name: Agent-Übersicht
+    description: >-
+      Agent view von Claude Code: Pfeil nach links auf leerem Prompt schiebt
+      die Sitzung in den Hintergrund und listet alle Hintergrund-Sitzungen
+      (auch /background und claude agents). Aus: Jede Sitzung bleibt in ihrem
+      Terminal bzw. Tab, kein Hintergrund-Dienst. Wirkt nach einem Neustart.
   additional_packages:
     name: Zusätzliche Pakete
     description: >-

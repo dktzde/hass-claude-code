@@ -1,3 +1,9 @@
+## 0.24.0
+
+<sub>2026-12-20</sub>
+
+- **New option `agent_view` (Agent view), off by default.** Claude Code's agent view moves a session to a background service when you press the left arrow on an empty prompt. The session then leaves its tab, and the tab no longer shows its model or status. Off sets `CLAUDE_CODE_DISABLE_AGENT_VIEW`, so every session stays in its tab and no background service starts. Turn it on to use the left arrow, `/background` and `claude agents` as before
+
 ## 0.23.0
 
 <sub>2026-12-19</sub>
