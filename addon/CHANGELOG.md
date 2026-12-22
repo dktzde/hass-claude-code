@@ -1,3 +1,13 @@
+## 0.24.1
+
+<sub>2026-12-22</sub>
+
+- **Automated update** by the GitHub Action "Update add-on" ([workflow run](https://github.com/dktzde/hass-claude-code/actions/runs/51064665453))
+- Update Claude Code to 2.1.355
+- Update system packages: `apk-tools-3.0.14-r0`, `libapk-3.0.14-r0`
+- Update npm dependencies of the MCP server: `glob@15.0.9`, `minimatch@11.0.20`
+- Update the bundled Home Assistant docs (2 files changed)
+
 ## 0.24.0
 
 <sub>2026-12-20</sub>
