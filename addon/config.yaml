@@ -1,6 +1,6 @@
 ---
 name: Claude Code
-version: 0.24.1
+version: 0.25.0
 slug: claude_code
 description: Claude Code in your sidebar, with an MCP server for entities, services and the Home Assistant docs
 # Linked as "more information" on the add-on page in Home Assistant
@@ -47,6 +47,7 @@ options:
   mobile_scroll: true
   disable_mouse: false
   agent_view: false
+  test_browser: false
   additional_packages: []
 schema:
   anthropic_base_url: "str?"
@@ -60,5 +61,6 @@ schema:
   mobile_scroll: bool
   disable_mouse: bool
   agent_view: bool
+  test_browser: bool
   additional_packages:
     - str

@@ -70,6 +70,14 @@ configuration:
       die Sitzung in den Hintergrund und listet alle Hintergrund-Sitzungen
       (auch /background und claude agents). Aus: Jede Sitzung bleibt in ihrem
       Terminal bzw. Tab, kein Hintergrund-Dienst. Wirkt nach einem Neustart.
+  test_browser:
+    name: Testbrowser
+    description: >-
+      Installiert Chromium bei jedem Start im Hintergrund (etwa 160 MB
+      Download, 330 MB Speicherplatz). Damit kann Claude Webseiten wie deine
+      Dashboards ohne Fenster öffnen, durchklicken und Bildschirmfotos machen.
+      Klappt der Download nicht, startet die App trotzdem, nur ohne Browser.
+      Wirkt nach einem Neustart.
   additional_packages:
     name: Zusätzliche Pakete
     description: >-

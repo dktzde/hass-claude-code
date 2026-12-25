@@ -1,3 +1,9 @@
+## 0.25.0
+
+<sub>2026-12-25</sub>
+
+- **New option `test_browser` (Test browser), off by default.** Installs Chromium and an emoji font in the background on every start (about 160 MB to download, 330 MB of disk space), so Claude can open web pages such as your dashboards without a window, click through them and take screenshots. The terminal does not wait for the download. If it fails, it is retried after 20 seconds, 2 minutes and 10 minutes, and the app runs without the browser
+
 ## 0.24.1
 
 <sub>2026-12-22</sub>
