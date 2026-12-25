@@ -113,6 +113,7 @@ ADDON_OPTIONS = {
     "mobile_scroll": True,
     "disable_mouse": False,
     "agent_view": False,
+    "test_browser": True,
     "additional_packages": [],
 }
 

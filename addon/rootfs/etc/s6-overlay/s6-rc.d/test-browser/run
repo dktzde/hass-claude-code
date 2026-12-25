@@ -1,0 +1,31 @@
+#!/command/with-contenv bashio
+# shellcheck shell=bash
+# ==============================================================================
+# Claude Code Add-on: test browser
+# With the option test_browser, installs Chromium (about 160 MB to download,
+# 330 MB installed), so Claude Code can open pages and take screenshots. A
+# service of its own, so the terminal does not wait for the download and a
+# failed one never stops the add-on (unlike additional_packages). Afterwards
+# the service just sleeps (a longrun that exits is restarted by s6).
+# It starts after init-packages; --wait covers an apk run in the terminal.
+# ==============================================================================
+if ! bashio::config.true 'test_browser'; then
+    exec sleep infinity
+fi
+
+bashio::log.info 'Installing the test browser (Chromium) in the background...'
+
+for wait in 20 120 600 0; do
+    if apk add --quiet --no-cache --wait 600 chromium font-noto-emoji; then
+        bashio::log.info 'The test browser is ready (/usr/bin/chromium).'
+        break
+    fi
+    if [[ "${wait}" -eq 0 ]]; then
+        bashio::log.warning 'Could not install the test browser. Restart the app to try again; everything else works without it.'
+        break
+    fi
+    bashio::log.warning "Installing the test browser failed, retrying in ${wait} s..."
+    sleep "${wait}"
+done
+
+exec sleep infinity

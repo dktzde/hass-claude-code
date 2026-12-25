@@ -35,6 +35,7 @@ if [[ -n "${base_url}" ]]; then
 fi
 disable_mouse=$(bashio::config 'disable_mouse')
 agent_view=$(bashio::config 'agent_view')
+test_browser=$(bashio::config 'test_browser')
 # Off only when set to false on purpose; a missing value counts as on
 protect_internal_files=true
 if [[ "$(bashio::config 'protect_internal_files')" == "false" ]]; then
@@ -334,6 +335,17 @@ EOF
 - `gh` (GitHub CLI): not logged in by default. The user can log in with `gh auth login` (device code in the browser); the login is kept in `/data`. `gh auth setup-git` makes `git push` over HTTPS use it.
 - `mosquitto_pub` and `mosquitto_sub`: MQTT clients, see [MQTT](#mqtt).
 - `git`, `jq`, `curl`, `rg` (ripgrep), `node`, `bash`, `tmux`.
+EOF
+    if [[ "${test_browser}" == true ]]; then
+        cat << 'EOF'
+- `chromium` (the add-on option **Test browser** is on): opens pages without a window, for example `chromium --headless --no-sandbox --window-size=1600,1000 --screenshot=/tmp/page.png <url>`. As root it needs `--no-sandbox`, so only open pages the user trusts. The add-on installs it in the background after every start, so it can be missing for the first minutes; if it stays missing, look at the add-on log.
+EOF
+    else
+        cat << 'EOF'
+- No browser is installed. If you need one, for example to check a dashboard, tell the user about the add-on option **Test browser**, which installs Chromium.
+EOF
+    fi
+    cat << 'EOF'
 
 ## MQTT
 

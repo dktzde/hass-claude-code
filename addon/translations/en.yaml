@@ -71,6 +71,14 @@ configuration:
       /background and claude agents). Off keeps every session in its own
       terminal or tab and starts no background service. Takes effect after a
       restart.
+  test_browser:
+    name: Test browser
+    description: >-
+      Installs Chromium in the background on every start (about 160 MB to
+      download, 330 MB of disk space), so Claude can open web pages such as
+      your dashboards without a window, click through them and take
+      screenshots. If the download fails, the app starts anyway, without the
+      browser. Takes effect after a restart.
   additional_packages:
     name: Additional packages
     description: >-

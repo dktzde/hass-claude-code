@@ -73,6 +73,7 @@ Thank you both!
 | `mobile_scroll` | bool | `true` | On a touch screen, a vertical swipe on the terminal scrolls like a mouse wheel, also inside Claude Code. Taps keep working; devices without a touch screen are not affected |
 | `disable_mouse` | bool | `false` | Claude Code stops capturing the mouse, so a finger can select and copy text on a phone. Mouse wheel scrolling and clicks inside Claude Code stop working |
 | `agent_view` | bool | `false` | Claude Code's [agent view](https://code.claude.com/docs/en/agent-view): the left arrow on an empty prompt moves the session to the background and lists all background sessions (also `/background` and `claude agents`). Off keeps every session in its own tab and starts no background service |
+| `test_browser` | bool | `false` | Installs Chromium in the background on every start (about 160 MB to download, 330 MB of disk space), so Claude can open web pages such as your dashboards without a window, click through them and take screenshots. The terminal does not wait for it, and if the download fails, the app runs without the browser |
 | `additional_packages` | list | `[]` | Extra Alpine packages, installed on every start (e.g. `vim`) |
 
 ## Updates

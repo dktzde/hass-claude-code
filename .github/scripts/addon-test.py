@@ -421,6 +421,19 @@ def test_start(image, network, checks, facts):
         tab_info = docker("exec", name, "tmux", "show", "-gqv", "@hcc_tab_info", check=False).stdout.strip()
         checks.add("tmux loads the mobile_tabs configuration", tab_info == "on", f"@hcc_tab_info = {tab_info!r}")
 
+        # Option test_browser: installed in the background, so wait for it
+        def browser_logged():
+            result = docker("logs", name, check=False)
+            text = result.stdout + result.stderr
+            return next((s for s in ("The test browser is ready", "Could not install the test browser")
+                         if s in text), None)
+
+        browser = wait_for(browser_logged, 420, interval=2)
+        dom = docker("exec", name, "chromium", "--headless", "--no-sandbox", "--dump-dom",
+                     "data:text/html,<script>document.write('sum '+(40+2))</script>", check=False)
+        checks.add("test_browser installs a Chromium that renders a page", "sum 42" in dom.stdout,
+                   f"log: {browser}; {dom.stderr[-500:]}")
+
         begin = time.monotonic()
         docker("stop", "-t", "40", name, timeout=90)
         stop_seconds = round(time.monotonic() - begin, 1)
@@ -429,7 +442,9 @@ def test_start(image, network, checks, facts):
         checks.add("the add-on stops within 20 s", stop_seconds < 20, f"took {stop_seconds} s")
 
         logs = docker("logs", name, check=False)
-        log_text = normalize_log(logs.stdout + logs.stderr)
+        # The test browser logs at a different point on every start
+        log_text = "".join(line for line in normalize_log(logs.stdout + logs.stderr).splitlines(True)
+                           if "test browser" not in line)
         bad = [line for line in log_text.splitlines() if re.search(r"\b(FATAL|ERROR)\b|\[error\]", line)]
         checks.add("the start log has no errors", not bad, "\n".join(bad[:10]))
         if facts:
