@@ -152,6 +152,21 @@ When a new ttyd version reaches Alpine:
 
 Test locally without Docker: download the static ttyd binary of the same version from its GitHub release (check its SHA-256), run `ttyd -i lo -W -p <port> --index <page> tmux …`, and drive it with Playwright (Chromium is preinstalled in cloud sessions). Bind to `lo`, never to all interfaces: the terminal is a writable shell. `tmux load-buffer -w -` is what Claude Code runs to copy inside tmux. For swipes, emulate a phone (`devices['Pixel 7']`) and send touch events through CDP (`Input.dispatchTouchEvent`); a small program that turns on mouse tracking (`\e[?1000h\e[?1006h`) and logs its input stands in for Claude Code (wheel up `\e[<64;`, down `\e[<65;`).
 
+## Unit tests
+
+`tests/` checks the parts that work without an image: the options and what the start scripts make of them, the generated files (`managed-settings.json`, `managed-mcp.json`, `CLAUDE.md`), the browser scripts, the MCP server, the docs update scripts, the examples, and that options, translations, documentation, version, changelog and stamps agree. The image itself is tested by "Test build".
+
+```bash
+node --test                                # Node.js 26, like the image
+python3 -m unittest discover -s tests      # Python 3 with PyYAML
+```
+
+Nothing to install, no network, no Docker. The workflow "Tests" runs both on every pull request and on `main`. They also run inside the add-on: `tests/helpers/sandbox.mjs` moves every absolute path of a start script into a temporary folder, refuses a script with a path it cannot move, and replaces `curl`, `tmux`, `ttyd`, `claude` and `apk` with stubs.
+
+- A start script that uses a new program which reaches other systems needs it in `STUBS` of `sandbox.mjs`; a new npm package of the MCP server needs a small stand-in in `tests/helpers/npm/`.
+- Known bugs are marked `expectFailure` (Node.js) or `expectedFailure` (Python) with the reason. The run stays green with the bug and turns red once it is fixed, so the fix also removes the mark.
+- Only made-up tokens, addresses and names in tests.
+
 ## Test without Docker
 
 Claude Code cloud sessions cannot build the image: Docker starts, but image layers from `ghcr.io` (blob storage) are blocked, Docker Hub answers with a rate limit, and `dl-cdn.alpinelinux.org` is blocked too. Build the image with the test run of the Action, and test the MCP server locally with Node.js:

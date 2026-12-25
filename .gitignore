@@ -5,3 +5,6 @@ addon/mcp-server/dist/
 
 # Cloned resources (can be re-downloaded)
 resources/
+
+# Python bytecode (scripts and tests)
+__pycache__/
