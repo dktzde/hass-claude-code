@@ -133,6 +133,11 @@ describe("states, services and configuration", () => {
     await failure("get_entity_state", { entity_id: "../config" });
     await failure("call_service", { domain: "../states", service: "a/b?c" });
     assert.deepEqual(ha.requests.map((r) => r.route), ["GET /states/..%2Fconfig", "POST /services/..%2Fstates/a%2Fb%3Fc"]);
+    ha.requests = [];
+    assert.equal(await failure("get_entity_state", { entity_id: "." }), "Invalid name: .");
+    assert.equal(await failure("call_service", { domain: "..", service: "template" }), "Invalid name: ..");
+    assert.equal(await failure("call_service", { domain: "light", service: ".." }), "Invalid name: ..");
+    assert.deepEqual(ha.requests, []);
   });
   test("call_service sends the data once, without data an empty object", async () => {
     ha.rest["POST /services/light/turn_on"] = [];
