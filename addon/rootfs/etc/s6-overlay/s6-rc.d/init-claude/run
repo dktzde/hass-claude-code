@@ -342,7 +342,7 @@ EOF
 EOF
     else
         cat << 'EOF'
-- No browser is installed. If you need one, for example to check a dashboard, tell the user about the add-on option **Test browser**, which installs Chromium.
+- Browser: the add-on option **Test browser**, which installs Chromium on every start, is off. If you need a browser, for example to check a dashboard, look for an installed one first (`command -v chromium`), then tell the user about the option.
 EOF
     fi
     cat << 'EOF'

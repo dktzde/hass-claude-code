@@ -429,10 +429,12 @@ def test_start(image, network, checks, facts):
                          if s in text), None)
 
         browser = wait_for(browser_logged, 420, interval=2)
-        dom = docker("exec", name, "chromium", "--headless", "--no-sandbox", "--dump-dom",
-                     "data:text/html,<script>document.write('sum '+(40+2))</script>", check=False)
-        checks.add("test_browser installs a Chromium that renders a page", "sum 42" in dom.stdout,
-                   f"log: {browser}; {dom.stderr[-500:]}")
+        if checks.add("test_browser installs Chromium", browser == "The test browser is ready",
+                      browser or "not done after 420 s"):
+            dom = docker("exec", name, "chromium", "--headless", "--no-sandbox", "--dump-dom",
+                         "data:text/html,<script>document.write('sum '+(40+2))</script>", check=False)
+            checks.add("the test browser renders a page", dom.returncode == 0 and "sum 42" in dom.stdout,
+                       f"exit code {dom.returncode}; {dom.stderr[-500:]}")
 
         begin = time.monotonic()
         docker("stop", "-t", "40", name, timeout=90)
