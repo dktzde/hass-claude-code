@@ -1,3 +1,13 @@
+## 0.25.1
+
+<sub>2026-12-25</sub>
+
+- **Fix `mobile_login`:** the login link is sent as a notification even if another link stands above it in the terminal
+- **Fix `read_doc` of the MCP server:** it reads only files of the bundled Home Assistant docs. Before, a path with `../` could read any file of the app
+- `get_entity_state` and `call_service` refuse `.` and `..` as a name, which led to another address of the Home Assistant API
+- The Documentation tab describes the option **Agent view**
+- Fix the script that updates the bundled user docs: the index of the pages was empty, and the list of changed pages had wrong entries. The next docs update brings the complete index
+
 ## 0.25.0
 
 <sub>2026-12-25</sub>
