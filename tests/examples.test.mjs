@@ -13,9 +13,11 @@ function folder(t) {
   return dir;
 }
 const jsonl = (lines) => lines.map((line) => (typeof line === "string" ? line : JSON.stringify(line))).join("\n") + "\n";
+// "Now" for this file and all scripts it runs
+const NOW = new Date().toISOString();
 function node(script, args, env, input = "") {
-  const { status, stdout, stderr } = spawnSync(process.execPath, [repoPath("examples", script), ...args],
-    { env: { PATH: "/usr/bin:/bin", ...env }, input, encoding: "utf8", timeout: 30_000 });
+  const { status, stdout, stderr } = spawnSync(process.execPath, ["--require", repoPath("tests/helpers/clock.cjs"), repoPath("examples", script), ...args],
+    { env: { PATH: "/usr/bin:/bin", TEST_NOW: NOW, ...env }, input, encoding: "utf8", timeout: 30_000 });
   return { status, output: stdout + stderr };
 }
 
@@ -138,7 +140,7 @@ describe("usage-tracker: token_daily_stats.js", () => {
     transcript("a.jsonl", [
       answer("2026-01-05T22:59:59Z", "claude-haiku-4-5", { input_tokens: 1 }),
       answer("2026-01-05T23:00:00Z", "claude-haiku-4-5", { input_tokens: 2 }),
-      answer(new Date().toISOString(), "claude-haiku-4-5", { input_tokens: 3 }),
+      answer(NOW, "claude-haiku-4-5", { input_tokens: 3 }),
     ]);
     run();
     assert.deepEqual(rows().map((r) => r.split(",").filter((_, i) => i === 0 || i === 4).join(" ")), ["2026-01-05 1", "2026-01-06 2"]);

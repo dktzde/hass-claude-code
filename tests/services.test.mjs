@@ -164,7 +164,12 @@ n=$(($(cat "${round}") + 1)); echo "$n" > "${round}"
 [[ $n -le ${screens.length} ]] || kill "$(cat "${box.path("stub/pid")}")"`);
     box.stub("tmux", `cat "${box.path("stub/screen-")}$(cat "${round}")"`);
     box.stub("curl", curl);
-    const { output } = box.run(`${S6}/login-link/run`);
+    const { output, signal } = box.run(`${S6}/login-link/run`);
+    // s6 restarts a service that ends by itself: it must see every screen and run until it is stopped
+    if (options.mobile_login) {
+      assert.equal(signal, "SIGTERM", `the watcher ended by itself: ${output}`);
+      assert.equal(Number(box.read("stub/round")), screens.length + 1, "rounds");
+    }
     const sent = box.calls("curl").map((call) => ({ action: call.at(-1).split("/").at(-1), data: JSON.parse(call[call.indexOf("--data") + 1]) }));
     return { box, output, sent };
   }
