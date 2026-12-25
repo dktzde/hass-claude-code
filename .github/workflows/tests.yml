@@ -1,0 +1,39 @@
+name: Tests
+
+# Runs the unit tests in tests/ for every pull request and every push to main.
+# They need no image, no network and no Home Assistant; "Test build" checks
+# the built image. Pushes nothing and changes no issues.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    name: Unit tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      # The Node.js major of the image (nodejs in addon/packages.txt)
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+
+      - name: Start scripts, browser scripts, MCP server, options and examples
+        run: node --test
+
+      - name: Docs update scripts and weekly limit example
+        run: python3 -m unittest discover -s tests
