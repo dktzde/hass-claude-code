@@ -209,8 +209,8 @@ describe("areas, devices and config entries (websocket)", () => {
       mock.timers.tick(29_999);
       assert.equal(WebSocket.open, 1);
       mock.timers.tick(1);
-      assert.match(await result, /no answer within 30 s/);
       assert.equal(WebSocket.open, 0);
+      assert.match(await result, /no answer within 30 s/);
     } finally {
       mock.timers.reset();
     }
