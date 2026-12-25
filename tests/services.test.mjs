@@ -200,9 +200,19 @@ n=$(($(cat "${round}") + 1)); echo "$n" > "${round}"
     assert.deepEqual(sent, []);
   });
 
-  test("a line with another link above the login link", { expectFailure: { label: "find_login_url stops after the first link on the screen", match: /link not sent/ } }, (t) => {
-    const { sent } = watch(t, [`  https://example.com/docs\n\n${LOGIN}`]);
-    assert.equal(sent.length, 1, "link not sent");
+  test("other links around the login link", (t) => {
+    const DOCS = "https://example.com/docs";
+    const wrapped = `${DOCS}/${"long-".repeat(10)}\nrest-of-it`;
+    const screens = {
+      "above, with an empty line": `  ${DOCS}\n\n${LOGIN}`,
+      "directly above": LOGIN.replace("\n\n", `\n${DOCS}\n`),
+      "several above, one wrapped": `${DOCS}\n${wrapped}\n\ntext\n${DOCS}\n${LOGIN}`,
+      "directly below": LOGIN.replace("\n\n Paste", `\n${DOCS}\n\n Paste`),
+    };
+    for (const [name, screen] of Object.entries(screens)) {
+      const { sent } = watch(t, [screen]);
+      assert.deepEqual(sent.map((s) => linkIn(s.data.message)), [URL], name);
+    }
   });
 });
 

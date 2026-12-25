@@ -17,18 +17,23 @@ declare message
 readonly NOTIFICATION_ID='claude_code_login'
 readonly API='http://supervisor/core/api/services/persistent_notification'
 
-# Join the URL, which Claude Code wraps over several lines: from the line that
-# starts with https:// to the last line before the first one with other text.
+# Join each URL, which Claude Code wraps over several lines: from a line that
+# starts with https:// to the last line before the next URL or the first line
+# with other text. Print the first one that is a login link, so other links on
+# the screen do not hide it.
 find_login_url() {
     awk '
-        /^[[:space:]]*https:\/\/[^[:space:]]+[[:space:]]*$/ && !url {
+        function is_login() { return url ~ /oauth\/authorize\?/ }
+        /^[[:space:]]*https:\/\/[^[:space:]]+[[:space:]]*$/ {
+            if (is_login()) exit
             gsub(/[[:space:]]/, ""); url = $0; next
         }
         url && /^[[:space:]]*[^[:space:]]+[[:space:]]*$/ {
             gsub(/[[:space:]]/, ""); url = url $0; next
         }
-        url { exit }
-        END { if (url ~ /oauth\/authorize\?/) print url }
+        is_login() { exit }
+        { url = "" }
+        END { if (is_login()) print url }
     '
 }
 
