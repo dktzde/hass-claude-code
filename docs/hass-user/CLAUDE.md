@@ -4,3 +4,94 @@ This is a cleaned mirror of the Home Assistant user-facing documentation.
 
 ## Files
 
+- `ai.md` - AI in Home Assistant
+- `apps-and-integrations.md` - Apps and integrations
+- `authentication.md` - Authentication
+- `authentication/multi-factor-auth.md` - Multi-factor authentication
+- `authentication/providers.md` - Authentication providers
+- `automation.md` - Automating Home Assistant
+- `automation/action.md` - Actions in automations and scripts
+- `automation/basics.md` - Understanding automations
+- `automation/building-blocks.md` - Building blocks in automations and scripts
+- `automation/condition.md` - Automation conditions
+- `automation/durations.md` - Durations in automations and scripts
+- `automation/editor.md` - Automation editors
+- `automation/how-automations-react-to-changes.md` - How automations react to changes
+- `automation/modes.md` - Automation modes
+- `automation/targets.md` - Automation targets: entities, devices, areas, floors, and labels
+- `automation/testing.md` - Testing automations
+- `automation/trigger-data.md` - Trigger data in templates
+- `automation/trigger.md` - Automation triggers
+- `automation/troubleshooting.md` - Troubleshooting automations
+- `automation/using_blueprints.md` - Using automation blueprints
+- `automation/which-tool-to-use.md` - Which tool to use: automation, script, scene, blueprint, or helper
+- `automation/yaml.md` - Automations in YAML
+- `blueprint.md` - About blueprints
+- `blueprint/schema.md` - About the blueprint schema
+- `blueprint/selectors.md` - Selectors
+- `blueprint/tutorial.md` - Creating an automation blueprint
+- `configuration.md` - The configuration.yaml file
+- `configuration/all-entity-and-system-integrations.md` - All entity and system integrations
+- `configuration/basic.md` - Home information
+- `configuration/customizing-entities.md` - Customizing entities
+- `configuration/entities_domains.md` - Entities and domains
+- `configuration/entity-and-system-integrations.md` - Entity and system integrations
+- `configuration/events.md` - Events
+- `configuration/helpers.md` - Helpers
+- `configuration/iot-class.md` - IoT class
+- `configuration/long-term-statistics.md` - Long-term statistics
+- `configuration/network.md` - Network
+- `configuration/overview.md` - Configuring Home Assistant
+- `configuration/packages.md` - Configuration packages
+- `configuration/platform_options.md` - Entity integration platform options
+- `configuration/remote.md` - Remote access to Home Assistant
+- `configuration/secrets.md` - Storing secrets in YAML
+- `configuration/securing.md` - Securing your Home Assistant
+- `configuration/splitting_configuration.md` - Splitting the configuration file
+- `configuration/state_object.md` - State and state object
+- `configuration/troubleshooting.md` - Troubleshooting your configuration
+- `configuration/user-configuration.md` - People and user configuration
+- `configuration/yaml.md` - YAML syntax
+- `energy.md` - Home energy management
+- `energy/battery.md` - Integrating your home batteries
+- `energy/electricity-grid.md` - Integrating your electricity grid
+- `energy/faq.md` - Frequently Asked Questions about home energy management
+- `energy/gas.md` - Integrating your gas usage
+- `energy/home-consumption.md` - Home consumption
+- `energy/individual-devices.md` - Integrating individual device energy usage
+- `energy/solar-panels.md` - Integrating your solar panels
+- `energy/water.md` - Integrating your water usage
+- `frontend/icons.md` - Icons
+- `glossary.md` - Glossary
+- `organizing.md` - Grouping your assets
+- `organizing/areas.md` - Areas
+- `organizing/categories.md` - Categories
+- `organizing/floors.md` - Floors
+- `organizing/labels.md` - Labels
+- `organizing/tables.md` - Working with tables
+- `quality_scale.md` - Quality scale
+- `scene.md` - Scenes
+- `script.md` - Scripts
+- `templating.md` - Templating
+- `templating/custom-templates.md` - Custom templates and macros
+- `templating/dates-and-times.md` - Working with dates and times
+- `templating/debugging.md` - Debugging templates
+- `templating/errors.md` - Troubleshooting template errors
+- `templating/introduction.md` - Introduction to templating
+- `templating/limited-templates.md` - Limited templates
+- `templating/loops-and-conditions.md` - Loops and conditions
+- `templating/patterns.md` - Common template patterns
+- `templating/python-methods.md` - Python methods you can use in templates
+- `templating/states.md` - Working with states
+- `templating/syntax.md` - Template syntax
+- `templating/tutorial-average-temperature.md` - Tutorial: Show the average home temperature on your dashboard
+- `templating/tutorial-battery-alerts.md` - Tutorial: Get notified when a device needs a new battery
+- `templating/types.md` - Types and type conversion
+- `templating/where-to-use.md` - Where to use templates
+- `templating/yaml.md` - Templates in YAML
+- `tools.md` - Tools
+- `tools/check_config.md` - check_config
+- `tools/dev-tools.md` - Tools
+- `tools/quick-search.md` - Quick search
+- `troubleshooting_general.md` - General troubleshooting
+- `z-wave/controllers.md` - Z-Wave adapters
