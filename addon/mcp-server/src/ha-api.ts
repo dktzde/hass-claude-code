@@ -22,6 +22,13 @@ async function haFetch<T>(path: string, options: RequestInit = {}): Promise<T> {
   return res.json() as Promise<T>;
 }
 
+// One segment of a request path. encodeURIComponent() leaves "." and ".."
+// alone, and fetch() would resolve them to another path of the API.
+function pathSegment(value: string): string {
+  if (value === '.' || value === '..') throw new Error(`Invalid name: ${value}`);
+  return encodeURIComponent(value);
+}
+
 interface HAAreaEntities {
   id: string;
   name: string;
@@ -114,7 +121,7 @@ export async function searchEntities(args: {
 }
 
 export async function getEntityState(entityId: string): Promise<HAEntityState> {
-  return haFetch<HAEntityState>(`/states/${encodeURIComponent(entityId)}`);
+  return haFetch<HAEntityState>(`/states/${pathSegment(entityId)}`);
 }
 
 export async function callService(
@@ -122,7 +129,7 @@ export async function callService(
   service: string,
   data?: Record<string, unknown>,
 ): Promise<HAServiceCallResponse[]> {
-  return haFetch<HAServiceCallResponse[]>(`/services/${encodeURIComponent(domain)}/${encodeURIComponent(service)}`, {
+  return haFetch<HAServiceCallResponse[]>(`/services/${pathSegment(domain)}/${pathSegment(service)}`, {
     method: 'POST',
     body: JSON.stringify(data || {}),
   });

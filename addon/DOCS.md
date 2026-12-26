@@ -22,6 +22,7 @@ The [README](https://github.com/dktzde/hass-claude-code#readme) has all the deta
 - **Tab status** (off by default, only with Mobile tabs): the character between the tab number and the model shows what the session does: `*` works, `_` done and waits for your next message, `!` waits for your answer (permission prompt, question or plan), a space for a new session. It comes from Claude Code hooks that run next to your own; with `disableAllHooks` the tab keeps its `:`. After an interrupt with Esc (key or button) the tab shows `_` too.
 - **Swipe to scroll**: on a touch screen, a vertical swipe on the terminal scrolls like a mouse wheel, also inside Claude Code. Taps keep working.
 - **Disable mouse support**: Claude Code stops capturing the mouse, so you can select text with a finger. Mouse wheel scrolling inside Claude Code stops working.
+- **Agent view** (off by default): Claude Code's agent view. The left arrow on an empty prompt moves the session to the background and lists all background sessions, also with `/background` and `claude agents`. Off keeps every session in its own terminal or tab and starts no background service.
 - **Test browser** (off by default): installs Chromium in the background on every start (about 160 MB to download, 330 MB of disk space), so Claude can open web pages such as your dashboards without a window and take screenshots. If the download fails, the app runs without the browser.
 - **Additional packages**: extra Alpine packages, installed on every start (for example `vim`).
 

@@ -4,7 +4,7 @@ Home Assistant User Docs updater.
 
 Clones the HA user docs repo (home-assistant.io), strips frontmatter (keeping title),
 removes MDX components and raw HTML, generates a CLAUDE.md index,
-and produces a changelog based on diff.
+and produces a changelog of the changed pages.
 
 Usage:
     python update-user-docs.py <target_dir>
@@ -91,10 +91,6 @@ def process_file(src: Path, dst: Path) -> str | None:
 
     dst.parent.mkdir(parents=True, exist_ok=True)
 
-    # Rename .markdown to .md
-    if dst.suffix == '.markdown':
-        dst = dst.with_suffix('.md')
-
     dst.write_text(content, encoding='utf-8')
     return title
 
@@ -110,51 +106,35 @@ def generate_claude_index(target_dir: Path, file_titles: dict):
         title_str = f" - {title}" if title else ""
         index_lines.append(f"- `{file_path}`{title_str}\n")
 
-    (target_dir / "CLAUDE.md").write_text(''.join(index_lines))
+    (target_dir / "CLAUDE.md").write_text(''.join(index_lines), encoding='utf-8')
+
+
+def read_pages(folder: Path) -> dict[str, bytes]:
+    """Content of every page by its path in the folder, without the generated index and changelog."""
+    generated = {"CLAUDE.md", "CHANGELOG.md"}
+    pages = {str(path.relative_to(folder)): path for path in folder.rglob('*') if path.is_file()}
+    return {name: path.read_bytes() for name, path in pages.items() if name not in generated}
 
 
 def generate_changelog(target_dir: Path, staging_dir: Path):
-    """Generate CHANGELOG.md based on diff."""
+    """Generate CHANGELOG.md by comparing the old and the new pages."""
     target_dir.mkdir(parents=True, exist_ok=True)
     changelog_path = target_dir / "CHANGELOG.md"
 
     # Compare old vs new
     if not (target_dir / "CLAUDE.md").exists():
-        changelog_path.write_text(f"# Changelog\n\n## Initial import\n\nImported {len(list(staging_dir.rglob('*.md')))} files.\n")
+        changelog_path.write_text(f"# Changelog\n\n## Initial import\n\nImported {len(read_pages(staging_dir))} files.\n")
         return
 
-    # Run diff
-    result = subprocess.run(
-        ['diff', '-rq', str(target_dir), str(staging_dir)],
-        capture_output=True, text=True
-    )
+    old = read_pages(target_dir)
+    new = read_pages(staging_dir)
+    added = sorted(new.keys() - old.keys())
+    removed = sorted(old.keys() - new.keys())
+    modified = sorted(page for page in new.keys() & old.keys() if new[page] != old[page])
 
-    if result.returncode == 0:
+    if not (added or modified or removed):
         changelog_path.write_text("# Changelog\n\n## No changes\n")
         return
-
-    # Parse diff output
-    added = []
-    modified = []
-    removed = []
-
-    for line in result.stdout.splitlines():
-        if "Only in" in line and str(staging_dir) in line:
-            # File added
-            parts = line.split(": ")
-            if len(parts) == 2:
-                added.append(parts[1])
-        elif "Only in" in line and str(target_dir) in line:
-            # File removed
-            parts = line.split(": ")
-            if len(parts) == 2:
-                removed.append(parts[1])
-        elif "differ" in line:
-            # File modified
-            parts = line.split(" and ")
-            if len(parts) == 2:
-                rel_path = Path(parts[1].strip()).relative_to(staging_dir)
-                modified.append(str(rel_path))
 
     changelog_lines = ["# Changelog\n\n## Latest update\n\n"]
     if added:
@@ -207,13 +187,9 @@ def main():
         file_titles = {}
 
         for src_file in source_path.rglob('*.markdown'):
-            rel_path = src_file.relative_to(source_path)
-            dst_file = staging_dir / rel_path
-
-            title = process_file(src_file, dst_file)
-            # Store with .md extension
-            if dst_file.suffix == '.md':
-                file_titles[str(rel_path.with_suffix('.md'))] = title
+            # The mirror uses .md, the only suffix the docs search of the add-on indexes
+            rel_path = src_file.relative_to(source_path).with_suffix('.md')
+            file_titles[str(rel_path)] = process_file(src_file, staging_dir / rel_path)
 
         print(f"Processed {len(file_titles)} files")
 

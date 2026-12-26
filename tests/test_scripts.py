@@ -114,24 +114,26 @@ class UserDocs(CommonChecks, DocsUpdate):
     source = "source/_docs"
     suffix = ".markdown"
 
-    # The marks below go away together with the fix: a fixed bug with its mark fails the run.
-
-    @unittest.expectedFailure  # main() checks the suffix before process_file() renames it, so the index stays empty
     def test_index_lists_every_page_with_its_title(self):
-        self.update({"a.markdown": "---\ntitle: First\n---\ntext\n"})
-        self.assertIn("- `a.md` - First\n", self.text("CLAUDE.md"))
+        self.update({"a.markdown": "---\ntitle: First – ä\n---\ntext\n", "sub/b.markdown": "text\n"})
+        self.assertTrue(self.text("CLAUDE.md").endswith("## Files\n\n- `a.md` - First – ä\n- `sub/b.md`\n"))
 
-    @unittest.expectedFailure  # "differ" of the diff output stays in the name
-    def test_changelog_names_changed_pages(self):
-        self.update({"a.markdown": "one\n"})
-        self.update({"a.markdown": "two\n"})
-        self.assertIn("- a.md\n", self.text("CHANGELOG.md"))
+    def test_changelog_names_every_page_with_its_folder(self):
+        self.update({"a.markdown": "one\n", "sub/same.markdown": "one\n", "sub/b and c.markdown": "one\n",
+                     "sub/old.markdown": "one\n", "gone/x.markdown": "one\n"})
+        self.assertIn("## Initial import\n\nImported 5 files.\n", self.text("CHANGELOG.md"))
+        self.update({"a.markdown": "two\n", "sub/same.markdown": "one\n", "sub/b and c.markdown": "two\n",
+                     "sub/new.markdown": "one\n", "fresh/y.markdown": "one\n", "fresh/z.markdown": "one\n"})
+        self.assertEqual(self.text("CHANGELOG.md"), (
+            "# Changelog\n\n## Latest update\n\n"
+            "### Added (3 files)\n- fresh/y.md\n- fresh/z.md\n- sub/new.md\n\n"
+            "### Modified (2 files)\n- a.md\n- sub/b and c.md\n\n"
+            "### Removed (2 files)\n- gone/x.md\n- sub/old.md\n"))
 
-    @unittest.expectedFailure  # CHANGELOG.md exists only in the target when the two folders are compared
-    def test_changelog_does_not_list_itself_as_removed(self):
+    def test_changelog_without_changes(self):
         self.update({"a.markdown": "one\n"})
-        self.update({"a.markdown": "two\n"})
-        self.assertNotIn("- CHANGELOG.md", self.text("CHANGELOG.md"))
+        self.update({"a.markdown": "one\n"})
+        self.assertEqual(self.text("CHANGELOG.md"), "# Changelog\n\n## No changes\n")
 
 
 class BundledDocs(unittest.TestCase):

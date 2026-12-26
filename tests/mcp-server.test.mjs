@@ -1,7 +1,7 @@
 // The tools of the MCP server: what they ask Home Assistant, what they answer,
 // how errors show, and the docs search with a small set of documents.
 import assert from "node:assert/strict";
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { before, beforeEach, describe, mock, test } from "node:test";
 import { TOKEN, dir, ha, load, logged } from "./helpers/mcp.mjs";
@@ -133,6 +133,11 @@ describe("states, services and configuration", () => {
     await failure("get_entity_state", { entity_id: "../config" });
     await failure("call_service", { domain: "../states", service: "a/b?c" });
     assert.deepEqual(ha.requests.map((r) => r.route), ["GET /states/..%2Fconfig", "POST /services/..%2Fstates/a%2Fb%3Fc"]);
+    ha.requests = [];
+    assert.equal(await failure("get_entity_state", { entity_id: "." }), "Invalid name: .");
+    assert.equal(await failure("call_service", { domain: "..", service: "template" }), "Invalid name: ..");
+    assert.equal(await failure("call_service", { domain: "light", service: ".." }), "Invalid name: ..");
+    assert.deepEqual(ha.requests, []);
   });
   test("call_service sends the data once, without data an empty object", async () => {
     ha.rest["POST /services/light/turn_on"] = [];
@@ -269,7 +274,32 @@ describe("docs", () => {
     assert.match((await call("read_doc", { file_path: "core/config_flow.md" }))[0], /^# Config flow/);
     assert.match(await failure("read_doc", { file_path: "scenes.md", doc_set: "hass-developer" }), /Document not found: scenes\.md/);
   });
-  test("read_doc reads nothing outside the docs", { expectFailure: { label: "readDoc joins the path without checking it", match: /read_doc did not fail/ } }, async () => {
-    await failure("read_doc", { file_path: "../secret.txt" });
+  test("read_doc: a path within the doc set may contain ../ or start with a slash", async () => {
+    for (const file_path of ["core/../core/config_flow.md", "/core/config_flow.md", "./core//config_flow.md"]) {
+      assert.match((await call("read_doc", { file_path }))[0], /^# Config flow/, file_path);
+    }
+  });
+  test("read_doc reads nothing outside the doc set, and does not tell what exists there", async () => {
+    doc("hass-user-old/a.md", "# A folder whose name only starts like the doc set\n");
+    for (const file_path of ["../secret.txt", "../missing.txt", "core/../../secret.txt", "../../../../../../etc/passwd", "..", "../hass-user-old/a.md"]) {
+      for (const doc_set of [undefined, "hass-user"]) {
+        const error = await failure("read_doc", { file_path, doc_set });
+        assert.equal(error, `Invalid file_path: ${file_path} is outside the documentation folder ${doc_set ?? "hass-developer"}`);
+      }
+    }
+  });
+  test("read_doc follows a symbolic link only within the doc set", async (t) => {
+    const links = { "out.md": "../secret.txt", "out": "..", "in.md": "scenes.md" };
+    for (const [link, target] of Object.entries(links)) symlinkSync(target, docs(`hass-user/${link}`));
+    t.after(() => Object.keys(links).forEach((link) => rmSync(docs(`hass-user/${link}`))));
+    for (const file_path of ["out.md", "out/secret.txt"]) {
+      assert.match(await failure("read_doc", { file_path }), /outside the documentation folder hass-user$/, file_path);
+    }
+    assert.match((await call("read_doc", { file_path: "in.md" }))[0], /^# Scenes/);
+  });
+  test("read_doc: a folder or an empty path is no document, an unknown doc set is refused", async () => {
+    for (const file_path of ["core", "", "."]) assert.match(await failure("read_doc", { file_path }), /^Document not found/);
+    const { readDoc } = await load("docs-search.ts");
+    await assert.rejects(readDoc({ file_path: "secret.txt", doc_set: ".." }), /^Error: Invalid doc_set: \.\./);
   });
 });

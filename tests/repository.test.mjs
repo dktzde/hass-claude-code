@@ -46,7 +46,7 @@ describe("options", () => {
     const titles = Object.values(translation("en.yaml")).map((t) => t.name);
     for (const title of documented()) assert.ok(titles.includes(title), title);
   });
-  test("DOCS.md lists every option", { expectFailure: { label: "Agent view (agent_view) is missing", match: /Agent view/ } }, () => {
+  test("DOCS.md lists every option", () => {
     const titles = Object.values(translation("en.yaml")).map((t) => t.name);
     assert.deepEqual(titles.filter((title) => !documented().includes(title)), []);
   });
