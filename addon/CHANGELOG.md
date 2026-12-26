@@ -1,6 +1,6 @@
 ## 0.25.1
 
-<sub>2026-12-25</sub>
+<sub>2026-12-26</sub>
 
 - **Fix `mobile_login`:** the login link is sent as a notification even if another link stands above it in the terminal
 - **Fix `read_doc` of the MCP server:** it reads only files of the bundled Home Assistant docs. Before, a path with `../` could read any file of the app
